@@ -1,4 +1,5 @@
 import { artMarkup, assets, posts } from '../assets'
+import { readMemory, resetMemory } from '../memory'
 import { DESKTOP_DURATION, savePreferences, type Corruption, type Preferences, type RevealReason, type Session } from '../state'
 import { createMediaPlayer } from './media'
 import { WindowManager, type AppDefinition } from './windows'
@@ -33,6 +34,8 @@ export function mountDesktop(
   const { signal } = controller
   let timer = 0
   let audio: AudioContext | undefined
+
+  const memory = readMemory()
 
   root.innerHTML = `
     <main class="desktop ${assets.wallpaper.className}" aria-label="Fictional computer desktop">
@@ -73,6 +76,7 @@ export function mountDesktop(
             <h1 id="entry-title">Please close this tab.</h1>
             <p>It doesn't want you dead. It wants you online.</p>
             <p class="entry-warning">A short fictional horror game. Contains unsettling imagery and screen effects.</p>
+            ${memory ? `<p class="return-memory">You left the room before. Last session: ${Math.floor(memory.elapsedSeconds / 60)}m ${memory.elapsedSeconds % 60}s. <button class="memory-reset-link" type="button">Forget previous run</button></p>` : ''}
             <label><input type="checkbox" data-preference="reducedEffects"> Reduce screen effects</label>
             <label><input type="checkbox" data-preference="muted"> Mute sounds</label>
           </div>
@@ -295,7 +299,11 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
   }, { signal })
 
   dialog.addEventListener('cancel', event => event.preventDefault(), { signal })
-  dialog.querySelector('button')!.addEventListener('click', () => {
+  dialog.querySelector('.memory-reset-link')?.addEventListener('click', () => {
+    resetMemory()
+    dialog.querySelector('.return-memory')?.remove()
+  }, { signal })
+  dialog.querySelector('.enter-button')!.addEventListener('click', () => {
     session.start()
     dialog.close()
     try {

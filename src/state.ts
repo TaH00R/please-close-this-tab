@@ -24,6 +24,9 @@ type Action =
   | { type: 'scroll'; pixels: number }
   | { type: 'corruption'; cue: Corruption }
   | { type: 'reveal'; reason: RevealReason }
+  | { type: 'phase'; phase: 'room' | 'ending' }
+  | { type: 'puzzle'; id: string; action: 'unlike' | 'collect' | 'deposit' | 'disable' | 'uninstall' | 'complete' }
+  | { type: 'encounter'; puzzle: number; action: 'offered' | 'reject' | 'accept' }
 
 export type TelemetryEvent = Action & { elapsedMs: number }
 
@@ -50,7 +53,7 @@ export class Session {
   }
 
   record(action: Action): void {
-    if (this.startedAt === null || this.phase !== 'desktop') return
+    if (this.startedAt === null || this.endedAt !== null) return
     this.events.push({ ...action, elapsedMs: Math.round(this.elapsedMs) })
   }
 
@@ -79,10 +82,24 @@ export class Session {
   enterReveal(reason: RevealReason): boolean {
     if (this.phase !== 'desktop' || this.startedAt === null) return false
     if (reason === 'timed' && this.elapsedMs < DESKTOP_DURATION) return false
-    this.endedAt = this.now()
     this.revealReason = reason
     this.record({ type: 'reveal', reason })
     this.phase = 'reveal'
+    return true
+  }
+
+  enterRoom(): boolean {
+    if (this.phase !== 'reveal') return false
+    this.record({ type: 'phase', phase: 'room' })
+    this.phase = 'room'
+    return true
+  }
+
+  enterEnding(): boolean {
+    if (this.phase !== 'room') return false
+    this.record({ type: 'phase', phase: 'ending' })
+    this.endedAt = this.now()
+    this.phase = 'ending'
     return true
   }
 }

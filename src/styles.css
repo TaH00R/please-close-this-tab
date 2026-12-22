@@ -171,13 +171,6 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2
 .cursor-eye span { width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle,#131a29 0 28%,#a33b49 30% 61%,#38202d 63%); }
 .reduced-effects .landscape::after { background: transparent; }
 .reduced-effects .cursor-eye { top: auto !important; left: auto !important; transform: none; }
-.reveal-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 25px; text-align: center; background: radial-gradient(ellipse at 50% 34%,#34202e,#151722 55%,#0c111b); color: #e9e3e2; }
-.reveal-eye { display: grid; place-items: center; width: 135px; height: 73px; border-radius: 80% 12%; border: 2px solid #a96575; transform: rotate(14deg); background: #d0b5b0; margin-bottom: 24px; box-shadow: 0 0 50px #9b415645; }
-.reveal-eye span { width: 57px; height: 57px; border-radius: 50%; background: radial-gradient(circle,#0f1420 0 29%,#9b3d4e 31% 54%,#39232d 57%); }
-.reveal-kicker { color: #c894a0; letter-spacing: 2px; font: 11px monospace; }
-.reveal-screen h1 { font-size: clamp(26px, 5vw, 43px); font-weight: 500; margin: 7px 0; }
-.reveal-screen p { margin: 8px 0 13px; }
-.restart-button { margin-top: 20px; }
 @media (max-height: 690px) {
   .desktop-icons { grid-template-rows: repeat(5, 67px); gap: 3px 5px; }
   .desktop-icon { width: 86px; }
