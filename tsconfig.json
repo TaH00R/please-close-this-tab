@@ -9,5 +9,5 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "server/**/*.ts", "api/**/*.ts", "vite.config.ts"]
 }

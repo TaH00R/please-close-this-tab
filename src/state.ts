@@ -22,6 +22,7 @@ type Action =
   | { type: 'media'; id: string; action: 'play' | 'pause' | 'seek' | 'complete' }
   | { type: 'like'; id: string; liked: boolean }
   | { type: 'scroll'; pixels: number }
+  | { type: 'view'; id: string }
   | { type: 'corruption'; cue: Corruption }
   | { type: 'reveal'; reason: RevealReason }
   | { type: 'phase'; phase: 'room' | 'ending' }

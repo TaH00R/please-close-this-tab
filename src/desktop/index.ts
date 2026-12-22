@@ -1,4 +1,5 @@
 import { artMarkup, assets, posts } from '../assets'
+import type { DirectorClient } from '../ai/client'
 import { readMemory, resetMemory } from '../memory'
 import { DESKTOP_DURATION, savePreferences, type Corruption, type Preferences, type RevealReason, type Session } from '../state'
 import { createMediaPlayer } from './media'
@@ -29,11 +30,13 @@ export function mountDesktop(
   session: Session,
   preferences: Preferences,
   onReveal: (reason: RevealReason) => void,
+  ai: DirectorClient,
 ): () => void {
   const controller = new AbortController()
   const { signal } = controller
   let timer = 0
   let audio: AudioContext | undefined
+  let recordVisiblePosts: (() => void) | undefined
 
   const memory = readMemory()
 
@@ -56,6 +59,7 @@ export function mountDesktop(
         <div class="start-user"><span>👤</span> Local user</div>
         <div class="start-programs">${shortcuts.map(item => `<button type="button" data-open="${item.id}"><span aria-hidden="true">${item.icon}</span> ${item.title}</button>`).join('')}</div>
         <div class="start-settings">
+          <button type="button" class="classic-button" data-inspector>Behind the Eye</button>
           <label><input type="checkbox" data-preference="muted"> Mute sounds</label>
           <label><input type="checkbox" data-preference="reducedEffects"> Reduced effects</label>
         </div>
@@ -76,6 +80,7 @@ export function mountDesktop(
             <h1 id="entry-title">Please close this tab.</h1>
             <p>It doesn't want you dead. It wants you online.</p>
             <p class="entry-warning">A short fictional horror game. Contains unsettling imagery and screen effects.</p>
+            <p class="privacy-note">Game event counts and fictional content IDs may be sent to Groq or Gemini. Up to five completed runs are remembered on this device. Memory can be reset.</p>
             ${memory ? `<p class="return-memory">You left the room before. Last session: ${Math.floor(memory.elapsedSeconds / 60)}m ${memory.elapsedSeconds % 60}s. <button class="memory-reset-link" type="button">Forget previous run</button></p>` : ''}
             <label><input type="checkbox" data-preference="reducedEffects"> Reduce screen effects</label>
             <label><input type="checkbox" data-preference="muted"> Mute sounds</label>
@@ -142,6 +147,8 @@ export function mountDesktop(
 
   function tick() {
     for (const cue of session.advance()) applyCue(cue)
+    recordVisiblePosts?.()
+    ai.desktopTick()
     renderStatus()
     if (session.elapsedMs >= DESKTOP_DURATION) onReveal('timed')
   }
@@ -173,7 +180,7 @@ export function mountDesktop(
           <div class="feed-scroll" tabindex="0" aria-label="Fictional posts">
             <div class="feed-section-title">Your feed <span>Suggested for you</span></div>
             ${posts.map(post => `
-              <article class="post">
+              <article class="post" data-post="${post.id}">
                 <header><span class="avatar" style="background:${post.color}">${post.initials}</span><strong>${post.author}</strong><span class="post-age">now</span></header>
                 ${artMarkup(post.image)}
                 <div class="post-info">
@@ -200,11 +207,30 @@ export function mountDesktop(
           })
         }
         const feed = body.querySelector<HTMLElement>('.feed-scroll')!
+        const visible = new Set<string>()
+        recordVisiblePosts = () => {
+          const window = body.closest<HTMLElement>('.window')
+          if (!body.isConnected || !window || window.hidden || window.classList.contains('inactive') || document.hidden) {
+            visible.clear()
+            return
+          }
+          const viewport = feed.getBoundingClientRect()
+          for (const article of feed.querySelectorAll<HTMLElement>('[data-post]')) {
+            const id = article.dataset.post!
+            const bounds = article.getBoundingClientRect()
+            const overlap = Math.max(0, Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top))
+            if (overlap >= Math.min(bounds.height, viewport.height) * .45 && overlap > 0) {
+              if (!visible.has(id)) session.record({ type: 'view', id })
+              visible.add(id)
+            } else visible.delete(id)
+          }
+        }
         let lastScroll = 0
         feed.addEventListener('scroll', () => {
           const pixels = Math.round(Math.abs(feed.scrollTop - lastScroll))
           lastScroll = feed.scrollTop
           if (pixels) session.record({ type: 'scroll', pixels })
+          recordVisiblePosts?.()
         }, { passive: true })
       },
     },
@@ -291,6 +317,10 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
     }
   }, { signal })
   startButton.addEventListener('click', () => setMenu(startMenu.hidden), { signal })
+  desktop.querySelector('[data-inspector]')!.addEventListener('click', () => {
+    setMenu(false)
+    ai.openInspector()
+  }, { signal })
   notification.querySelector('button')!.addEventListener('click', () => { notification.hidden = true }, { signal })
   desktop.addEventListener('pointermove', event => {
     if (!session.corruption.has('cursor') || preferences.reducedEffects || event.pointerType === 'touch') return
@@ -325,6 +355,7 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
     clearInterval(timer)
     controller.abort()
     manager.dispose()
+    recordVisiblePosts = undefined
     if (audio && audio.state !== 'closed') void audio.close().catch(() => {})
   }
 }

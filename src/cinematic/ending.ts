@@ -6,6 +6,8 @@ export function mountEnding(
   scene: BedroomScene | null,
   memorySaved: boolean,
   onRestart: () => void,
+  onInspector: () => void,
+  onForget: () => void,
 ): () => void {
   const controller = new AbortController()
   const { signal } = controller
@@ -22,6 +24,7 @@ export function mountEnding(
         <div class="ending-actions">
           <button type="button" data-restart>Play again</button>
           <button type="button" data-reset>Forget previous runs</button>
+          <button type="button" data-inspect>Behind the Eye</button>
         </div>
         <p class="ending-memory" role="status">${memorySaved ? 'Completed session remembered on this device.' : 'Session complete.'}</p>
       </section>
@@ -49,8 +52,10 @@ export function mountEnding(
     root.querySelector<HTMLButtonElement>('[data-restart]')!.focus()
   }, { signal })
   root.querySelector('[data-restart]')!.addEventListener('click', onRestart, { signal })
+  root.querySelector('[data-inspect]')!.addEventListener('click', onInspector, { signal })
   root.querySelector('[data-reset]')!.addEventListener('click', () => {
     resetMemory()
+    onForget()
     root.querySelector<HTMLElement>('.ending-memory')!.textContent = 'Previous runs forgotten.'
   }, { signal })
   finish.focus()

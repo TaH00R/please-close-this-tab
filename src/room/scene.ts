@@ -422,7 +422,8 @@ export class BedroomScene {
     return this.eye.visible && this.direction.dot(this.temp) > .88
   }
 
-  updateEye(anchor: number) {
+  updateEye(anchor: number, visible = true) {
+    this.eye.visible = visible
     this.monitorEye.set(...eyeAnchors[anchor])
     this.eye.position.copy(this.monitorEye)
     this.eye.lookAt(this.camera.position)

@@ -148,15 +148,6 @@ export const eyeAnchors: readonly Position[] = [
   [1.75, 1.42, -3.48], [-3.87, 1.65, -2.48], [-1.35, 1.92, -4.33], [3.88, 1.8, 3.4],
 ]
 
-export const encounterLines = [
-  'You traded your time for these hearts. What are you going to do without them?',
-  'I know what makes you laugh. You could stay with me.',
-  'Look at the mess you left behind. You can forget it for one more post.',
-  'Rest a little. Let me choose what you see.',
-  'If you turn me off, what will you do with the silence?',
-  'I can make it easy to forget everything outside this screen.',
-] as const
-
 export class EyeDirector {
   anchor = 0
   stage: Puzzle = 0
@@ -165,7 +156,7 @@ export class EyeDirector {
   private interruptions = 0
   private lastOffer = 0
 
-  advance(dt: number, puzzle: Puzzle, looking: boolean, canInterrupt: boolean): string | null {
+  advance(dt: number, puzzle: Puzzle, looking: boolean, canInterrupt: boolean): { index: number } | null {
     if (puzzle !== this.stage) {
       this.stage = puzzle
       this.stageTime = 0
@@ -183,7 +174,7 @@ export class EyeDirector {
         this.stageTime >= (this.interruptions === 0 ? 9 : 27) &&
         this.stageTime - this.lastOffer >= 9) {
       this.lastOffer = this.stageTime
-      return encounterLines[puzzle * 2 + this.interruptions++]
+      return { index: this.interruptions++ }
     }
     return null
   }

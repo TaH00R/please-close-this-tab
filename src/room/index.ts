@@ -1,6 +1,8 @@
 import { artMarkup, posts } from '../assets'
+import type { DirectorClient, EncounterDecision } from '../ai/client'
+import { eyeTargets } from '../ai/contract'
 import { savePreferences, type Preferences, type Session } from '../state'
-import { EyeDirector, RoomProgress, systems, type Puzzle, type Target } from './puzzles'
+import { EyeDirector, RoomProgress, systems, eyeAnchors, type Puzzle, type Target } from './puzzles'
 import type { BedroomScene } from './scene'
 
 const locations: Record<string, string> = {
@@ -17,6 +19,7 @@ export function mountRoom(
   preferences: Preferences,
   scene: BedroomScene | null,
   onEnding: () => void,
+  ai: DirectorClient,
 ): () => void {
   const progress = new RoomProgress(session)
   const director = new EyeDirector()
@@ -30,6 +33,13 @@ export function mountRoom(
   let lastFrame = performance.now()
   let idleTime = 0
   let offeredStage: Puzzle | null = null
+  let offerTimer = 0
+  let offeredPost: string | undefined
+  let effectTimer = 0
+  let effectActive = false
+  let overrideAnchor: number | null = null
+  let eyeRetreated = false
+  let lastPuzzle: Puzzle = 0
   let panel: 'settings' | 'feed' | null = null
   let focusTarget: string | null = null
   let drag: { x: number; y: number; id: number } | null = null
@@ -52,10 +62,11 @@ export function mountRoom(
         <button type="button" data-simple>Simple view</button>
         <button type="button" data-effects>Reduce effects</button>
         <button type="button" data-mute>Mute</button>
+        <button type="button" data-inspector>Behind the Eye</button>
       </div>
       <section class="simple-room" aria-label="Bedroom simple view" hidden>
         <div class="simple-room-map" aria-hidden="true">
-          <span class="map-window">WINDOW</span><span class="map-desk">DESK</span><span class="map-bed">BED</span><span class="map-wardrobe">WARDROBE</span><span class="map-bin">BIN</span><span class="map-laundry">LAUNDRY</span><span class="map-exit">DOOR</span>
+          <span class="map-window">WINDOW</span><span class="map-desk">DESK</span><span class="map-bed">BED</span><span class="map-wardrobe">WARDROBE</span><span class="map-bin">BIN</span><span class="map-laundry">LAUNDRY</span><span class="map-exit">DOOR</span><span class="map-eye" aria-hidden="true">◉</span>
         </div>
         <div class="simple-targets"><h2>Interact</h2><div data-target-list></div></div>
       </section>
@@ -73,6 +84,10 @@ export function mountRoom(
         <div><h2 id="offer-title">The eye</h2><p data-offer-line></p>
         <div class="offer-actions"><button type="button" data-reject>Let me go</button><button type="button" data-accept>One more post</button></div></div>
       </aside>
+      <div class="director-wash" aria-hidden="true" hidden></div>
+      <aside class="director-effect" role="status" hidden>
+        <div data-effect-art></div><p data-effect-line></p>
+      </aside>
       <section class="room-panel" role="dialog" aria-modal="true" aria-label="Fictional monitor" hidden></section>
     </main>`
   const room = root.querySelector<HTMLElement>('.room-screen')!
@@ -80,10 +95,13 @@ export function mountRoom(
   const markers = root.querySelector<HTMLElement>('.room-markers')!
   const simpleRoom = root.querySelector<HTMLElement>('.simple-room')!
   const list = root.querySelector<HTMLElement>('[data-target-list]')!
+  const mapEye = root.querySelector<HTMLElement>('.map-eye')!
   const interactButton = root.querySelector<HTMLButtonElement>('.interact-button')!
   const capture = root.querySelector<HTMLElement>('.capture-status')!
   const offer = root.querySelector<HTMLElement>('.eye-offer')!
   const panelElement = root.querySelector<HTMLElement>('.room-panel')!
+  const effect = root.querySelector<HTMLElement>('.director-effect')!
+  const wash = root.querySelector<HTMLElement>('.director-wash')!
   const canvas = scene?.renderer.domElement
   const touch = matchMedia('(pointer: coarse)').matches
   if (scene?.available) {
@@ -158,6 +176,11 @@ export function mountRoom(
   }
 
   function refreshProgress() {
+    if (progress.puzzle !== lastPuzzle) {
+      clearEffect()
+      lastPuzzle = progress.puzzle
+      ai.stageChanged(progress.puzzle)
+    }
     idleTime = 0
     root.querySelector<HTMLElement>('[data-stuck]')!.hidden = true
     root.querySelector('[data-objective]')!.textContent = progress.objective
@@ -225,13 +248,14 @@ export function mountRoom(
   function dismissOffer(action: 'reject' | 'accept' | null) {
     if (offeredStage === null) return
     if (action) session.record({ type: 'encounter', puzzle: offeredStage, action })
+    clearTimeout(offerTimer)
     offer.hidden = true
     offeredStage = null
     if (action === 'accept') {
       panel = 'feed'
       releasePointer()
       panelElement.hidden = false
-      const post = posts[0]
+      const post = posts.find(item => item.id === offeredPost) ?? posts[0]
       panelElement.innerHTML = `
         <div class="monitor-dialog">
           <header>Fictional Instagram · Offline</header>
@@ -244,15 +268,73 @@ export function mountRoom(
         </div>`
       panelElement.querySelector('button')!.focus()
     }
+    offeredPost = undefined
   }
 
-  function showOffer(line: string) {
+  function showOffer(decision: EncounterDecision) {
     offeredStage = progress.puzzle
     session.record({ type: 'encounter', puzzle: progress.puzzle, action: 'offered' })
-    offer.querySelector('[data-offer-line]')!.textContent = line
+    offeredPost = decision.action.assetId
+    offer.querySelector('[data-offer-line]')!.textContent = decision.dialogue
     offer.hidden = false
     releasePointer()
     offer.querySelector<HTMLButtonElement>('[data-reject]')!.focus()
+    offerTimer = window.setTimeout(() => dismissOffer(null), decision.action.durationMs)
+  }
+
+  function clearEffect() {
+    clearTimeout(effectTimer)
+    effectActive = false
+    overrideAnchor = null
+    eyeRetreated = false
+    effect.hidden = true
+    wash.hidden = true
+    wash.style.opacity = '0'
+    effect.querySelector<HTMLElement>('[data-effect-art]')!.replaceChildren()
+  }
+
+  function execute(decision: EncounterDecision) {
+    const { action, dialogue } = decision
+    if (action.type === 'offer_feed') {
+      showOffer(decision)
+      ai.executed(decision)
+      return
+    }
+    clearEffect()
+    effectActive = true
+    effect.hidden = false
+    const line = effect.querySelector<HTMLElement>('[data-effect-line]')!
+    line.textContent = dialogue
+    switch (action.type) {
+      case 'relocate':
+        overrideAnchor = eyeTargets.indexOf(action.target as typeof eyeTargets[number])
+        line.textContent = `${dialogue} The eye moves to the ${action.target}.`
+        break
+      case 'retreat':
+        eyeRetreated = true
+        break
+      case 'hint':
+        line.textContent = progress.hint
+        idleTime = Math.max(idleTime, 14)
+        break
+      case 'flicker':
+        wash.hidden = false
+        wash.style.opacity = String(Math.min(.3, action.intensity * .3))
+        break
+      case 'hallucination': {
+        const post = posts.find(item => item.id === action.assetId)
+        if (post) {
+          const art = effect.querySelector<HTMLElement>('[data-effect-art]')!
+          art.innerHTML = artMarkup(post.image)
+          art.style.opacity = String(.65 + .35 * action.intensity)
+        }
+        break
+      }
+      case 'whisper':
+        break
+    }
+    ai.executed(decision)
+    effectTimer = window.setTimeout(clearEffect, action.durationMs)
   }
 
   function act(id: string) {
@@ -307,7 +389,7 @@ export function mountRoom(
   }
 
   function requestCapture() {
-    if (!canvas || simple || panel || offeredStage !== null || touch) return
+    if (!canvas || simple || panel || offeredStage !== null || touch || ai.inspectorOpen) return
     canvas.focus({ preventScroll: true })
     try {
       const request = canvas.requestPointerLock()
@@ -346,6 +428,7 @@ export function mountRoom(
   canvas?.addEventListener('lostpointercapture', () => { drag = null }, { signal })
 
   window.addEventListener('keydown', event => {
+    if (ai.inspectorOpen) return
     const key = event.key.toLowerCase()
     if (key === 'escape') {
       if (panel) closePanel()
@@ -395,6 +478,9 @@ export function mountRoom(
       preferences.muted = !preferences.muted
       savePreferences(preferences)
       refreshPreferences()
+    } else if ('inspector' in button.dataset) {
+      releasePointer()
+      ai.openInspector()
     } else if ('reject' in button.dataset) dismissOffer('reject')
     else if ('accept' in button.dataset) dismissOffer('accept')
     else if ('closePanel' in button.dataset) closePanel()
@@ -418,7 +504,7 @@ export function mountRoom(
       simple = true
       refreshMode()
     }
-    const active = !document.hidden && !panel && offeredStage === null
+    const active = !document.hidden && !panel && offeredStage === null && !ai.inspectorOpen
     if (!simple && scene?.available) {
       if (active) {
         const forward = Number(keys.has('w')) - Number(keys.has('s'))
@@ -430,13 +516,17 @@ export function mountRoom(
           (-forward * Math.cos(yaw) - strafe * Math.sin(yaw)) * dt * 2.35 / length)
         scene.lookAt(yaw, pitch)
       }
-      scene.updateEye(director.anchor)
+      scene.updateEye(overrideAnchor ?? director.anchor, progress.puzzle !== 3 && !eyeRetreated)
       scene.render()
       renderInteraction()
     }
+    const eyePosition = eyeAnchors[overrideAnchor ?? director.anchor]
+    mapEye.hidden = !simple || progress.puzzle === 3 || eyeRetreated
+    mapEye.style.left = `${Math.max(2, Math.min(98, (eyePosition[0] + 4) / 8 * 100))}%`
+    mapEye.style.top = `${Math.max(2, Math.min(98, (eyePosition[2] + 4.5) / 9 * 100))}%`
     if (active) idleTime += dt
-    const line = director.advance(document.hidden ? 0 : dt, progress.puzzle, !simple && Boolean(scene?.lookingAtEye()), active)
-    if (line) showOffer(line)
+    const encounter = director.advance(document.hidden ? 0 : dt, progress.puzzle, !simple && Boolean(scene?.lookingAtEye()), active && !effectActive)
+    if (encounter) execute(ai.choose(progress.puzzle, encounter.index, idleTime >= 14))
     showHint()
     frame = requestAnimationFrame(animate)
   }
@@ -449,6 +539,8 @@ export function mountRoom(
   return () => {
     ended = true
     cancelAnimationFrame(frame)
+    clearTimeout(offerTimer)
+    clearEffect()
     releasePointer()
     controller.abort()
     markerButtons.clear()
