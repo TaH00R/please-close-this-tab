@@ -1,3 +1,4 @@
+import { iconMarkup } from '../art'
 import type { Session } from '../state'
 
 export interface AppDefinition {
@@ -49,7 +50,7 @@ export class WindowManager {
     element.style.top = `${Math.max(8, (this.area.clientHeight - app.height) * 0.32 + offset)}px`
     element.innerHTML = `
       <header class="titlebar">
-        <span class="title-icon" aria-hidden="true">${app.icon}</span>
+        <span class="title-icon" aria-hidden="true">${iconMarkup(app.icon)}</span>
         <span class="window-title">${app.title}</span>
         <button class="window-control minimize" type="button" aria-label="Minimize ${app.title}">_</button>
         <button class="window-control close" type="button" aria-label="Close ${app.title}">×</button>
@@ -58,7 +59,7 @@ export class WindowManager {
     const task = document.createElement('button')
     task.type = 'button'
     task.className = 'task-button'
-    task.innerHTML = `<span aria-hidden="true">${app.icon}</span> ${app.title}`
+    task.innerHTML = `<span aria-hidden="true">${iconMarkup(app.icon)}</span> ${app.title}`
     this.area.append(element)
     this.tasks.append(task)
     const entry: DesktopWindow = { element, task, minimized: false }

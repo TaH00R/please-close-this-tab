@@ -1,3 +1,4 @@
+import { iconMarkup } from '../art'
 import { artMarkup, assets, posts } from '../assets'
 import type { DirectorClient } from '../ai/client'
 import type { GameAudio } from '../audio'
@@ -7,14 +8,14 @@ import { createMediaPlayer } from './media'
 import { WindowManager, type AppDefinition } from './windows'
 
 const shortcuts = [
-  { id: 'memes', title: 'Memes', icon: '📁' },
-  { id: 'clips', title: 'Funny clips', icon: '🎬' },
-  { id: 'feed', title: 'Instagram', icon: '📷' },
-  { id: 'assignment', title: 'Assignment.doc', icon: '📄' },
-  { id: 'tomorrow', title: 'tomorrow.txt', icon: '📝' },
-  { id: 'room', title: 'room.jpg', icon: '🖼️' },
-  { id: 'screen-time', title: 'Screen time', icon: '⏱️' },
-  { id: 'reveal', title: 'DO_NOT_OPEN.exe', icon: '⚠️' },
+  { id: 'memes', title: 'Memes', icon: 'folder' },
+  { id: 'clips', title: 'Funny clips', icon: 'film' },
+  { id: 'feed', title: 'Instagram', icon: 'camera' },
+  { id: 'assignment', title: 'Assignment.doc', icon: 'doc' },
+  { id: 'tomorrow', title: 'tomorrow.txt', icon: 'note' },
+  { id: 'room', title: 'room.jpg', icon: 'picture' },
+  { id: 'screen-time', title: 'Screen time', icon: 'clock' },
+  { id: 'reveal', title: 'DO_NOT_OPEN.exe', icon: 'eye' },
 ] as const
 
 function formatTime(ms: number): string {
@@ -23,7 +24,7 @@ function formatTime(ms: number): string {
 }
 
 function fileButton(id: string, name: string, icon: string) {
-  return `<button type="button" class="file-tile" data-open="${id}"><span aria-hidden="true">${icon}</span><span>${name}</span></button>`
+  return `<button type="button" class="file-tile" data-open="${id}"><span aria-hidden="true">${iconMarkup(icon)}</span><span>${name}</span></button>`
 }
 
 export function mountDesktop(
@@ -33,6 +34,7 @@ export function mountDesktop(
   onReveal: (reason: RevealReason) => void,
   ai: DirectorClient,
   audio: GameAudio,
+  returned?: { facts: string[]; saved: boolean; onRestart: () => void },
 ): () => void {
   const controller = new AbortController()
   const { signal } = controller
@@ -46,7 +48,7 @@ export function mountDesktop(
       <div class="landscape" aria-hidden="true"><div class="cloud cloud-one"></div><div class="cloud cloud-two"></div><div class="hill hill-back"></div><div class="hill hill-front"></div></div>
       <div class="window-area">
         <div class="desktop-icons">
-          ${shortcuts.map(item => `<button type="button" class="desktop-icon" data-open="${item.id}"><span class="icon-art" aria-hidden="true">${item.icon}</span><span>${item.id === 'reveal' ? 'DO_NOT_OPEN<wbr>.exe' : item.title}</span></button>`).join('')}
+          ${shortcuts.map(item => `<button type="button" class="desktop-icon" data-open="${item.id}"><span class="icon-art" aria-hidden="true">${iconMarkup(item.icon)}</span><span>${item.id === 'reveal' ? 'DO_NOT_OPEN<wbr>.exe' : item.title}</span></button>`).join('')}
         </div>
         <div class="desktop-caption" aria-hidden="true">HOME COMPUTER <span>•</span> PERSONAL SESSION</div>
       </div>
@@ -58,7 +60,7 @@ export function mountDesktop(
       <div class="cursor-eye" aria-hidden="true" hidden><span></span></div>
       <div class="start-menu" hidden>
         <div class="start-user"><span>👤</span> Local user</div>
-        <div class="start-programs">${shortcuts.map(item => `<button type="button" data-open="${item.id}"><span aria-hidden="true">${item.icon}</span> ${item.title}</button>`).join('')}</div>
+        <div class="start-programs">${shortcuts.map(item => `<button type="button" data-open="${item.id}"><span aria-hidden="true">${iconMarkup(item.icon)}</span> ${item.title}</button>`).join('')}</div>
         <div class="start-settings">
           <button type="button" class="classic-button" data-inspector>Behind the Eye</button>
           <label><input type="checkbox" data-preference="muted"> Mute sounds</label>
@@ -76,11 +78,11 @@ export function mountDesktop(
       <dialog class="entry-dialog" aria-labelledby="entry-title">
         <div class="dialog-title">Welcome to your computer</div>
         <div class="dialog-content">
-          <div class="entry-icon" aria-hidden="true">🖥️</div>
+          <div class="entry-icon" aria-hidden="true">${iconMarkup('eye')}</div>
           <div>
             <h1 id="entry-title">Please close this tab.</h1>
             <p>It doesn't want you dead. It wants you online.</p>
-            <p class="entry-warning">A short fictional horror game. Contains unsettling imagery and screen effects.</p>
+            <p class="entry-warning">A short horror game, about ten minutes. Contains blood, eyes, sudden loud scares and distorted faces. Headphones help.</p>
             <p class="privacy-note">Game event counts and fictional content IDs may be sent to Groq or Gemini. Up to five completed runs are remembered on this device. Memory can be reset.</p>
             ${memory ? `<p class="return-memory">You left the room before. Last session: ${Math.floor(memory.elapsedSeconds / 60)}m ${memory.elapsedSeconds % 60}s. <button class="memory-reset-link" type="button">Forget previous run</button></p>` : ''}
             <label><input type="checkbox" data-preference="reducedEffects"> Reduce screen effects</label>
@@ -150,26 +152,29 @@ export function mountDesktop(
 
   const definitions: AppDefinition[] = [
     {
-      id: 'memes', title: 'Memes', icon: '📁', width: 460, height: 300,
+      id: 'memes', title: 'Memes', icon: 'folder', width: 460, height: 300,
       build(body) {
-        body.innerHTML = `<div class="explorer-toolbar"><span>📁</span> C:\\Users\\You\\Memes</div><div class="file-grid">${assets.memes.map(item => fileButton(item.id, item.file, '🖼️')).join('')}</div><div class="statusbar">3 objects</div>`
+        body.innerHTML = `<div class="explorer-toolbar"><span>${iconMarkup('folder')}</span> C:\\Users\\You\\Memes</div><div class="file-grid">${assets.memes.map(item => fileButton(item.id, item.file, 'picture')).join('')}</div><div class="statusbar">3 objects</div>`
       },
     },
     {
-      id: 'clips', title: 'Funny clips', icon: '🎬', width: 460, height: 280,
+      id: 'clips', title: 'Funny clips', icon: 'film', width: 460, height: 280,
       build(body) {
-        body.innerHTML = `<div class="explorer-toolbar"><span>📁</span> C:\\Users\\You\\Videos</div><div class="file-grid">${assets.clips.map(clip => fileButton(clip.id, clip.file, '🎞️')).join('')}</div><div class="statusbar">2 objects · Local files</div>`
+        body.innerHTML = `<div class="explorer-toolbar"><span>${iconMarkup('folder')}</span> C:\\Users\\You\\Videos</div><div class="file-grid">${assets.clips.map(clip => fileButton(clip.id, clip.file, 'film')).join('')}</div><div class="statusbar">2 objects · Local files</div>`
       },
     },
     {
-      id: 'feed', title: 'Instagram — Fictional feed', icon: '📷', width: 390, height: 545,
+      id: 'feed', title: 'Instagram — Fictional feed', icon: 'camera', width: 390, height: 545,
       build(body) {
         body.classList.add('feed-body')
+        const taste = ai.favourites()
+        const rank = (id: string) => taste.includes(id) ? taste.indexOf(id) : taste.length
+        const ranked = [...posts].sort((a, b) => rank(a.id) - rank(b.id))
         body.innerHTML = `
           <div class="feed-header"><div class="feed-logo">◎</div><div><strong>Instagram</strong><small>Fictional feed · Offline</small></div><span class="feed-profile">YOU</span></div>
           <div class="feed-scroll" tabindex="0" aria-label="Fictional posts">
-            <div class="feed-section-title">Your feed <span>Suggested for you</span></div>
-            ${posts.map(post => `
+            <div class="feed-section-title">Your feed <span>${ai.remembered ? `Because you looked at @${ranked[0].author} last time` : 'Suggested for you'}</span></div>
+            ${ranked.map(post => `
               <article class="post" data-post="${post.id}">
                 <header><span class="avatar" style="background:${post.color}">${post.initials}</span><strong>${post.author}</strong><span class="post-age">now</span></header>
                 ${artMarkup(post.image)}
@@ -225,7 +230,7 @@ export function mountDesktop(
       },
     },
     {
-      id: 'assignment', title: 'Assignment.doc — WordPad', icon: '📄', width: 510, height: 390,
+      id: 'assignment', title: 'Assignment.doc — WordPad', icon: 'doc', width: 510, height: 390,
       build(body) {
         session.record({ type: 'file', id: 'assignment' })
         body.innerHTML = `
@@ -235,7 +240,7 @@ export function mountDesktop(
       },
     },
     {
-      id: 'tomorrow', title: 'tomorrow.txt — Notepad', icon: '📝', width: 390, height: 340,
+      id: 'tomorrow', title: 'tomorrow.txt — Notepad', icon: 'note', width: 390, height: 340,
       build(body) {
         session.record({ type: 'file', id: 'tomorrow' })
         body.innerHTML = `<div class="document-toolbar">File &nbsp; Edit &nbsp; Help</div><pre class="notepad">tomorrow
@@ -251,28 +256,28 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
       },
     },
     {
-      id: 'room', title: 'room.jpg — Picture Viewer', icon: '🖼️', width: 500, height: 360,
+      id: 'room', title: 'room.jpg — Picture Viewer', icon: 'picture', width: 500, height: 360,
       build(body) {
         session.record({ type: 'file', id: 'room' })
         body.innerHTML = `<div class="picture-viewer">${artMarkup(assets.room)}<div class="statusbar">room.jpg · Last modified yesterday</div></div>`
       },
     },
     {
-      id: 'screen-time', title: 'Screen time', icon: '⏱️', width: 340, height: 335,
+      id: 'screen-time', title: 'Screen time', icon: 'clock', width: 340, height: 335,
       build(body) {
         body.innerHTML = `<div class="screen-time"><h2>This session</h2><p>Actual elapsed play time</p><output class="big-time" data-elapsed>0:00</output><dl><div><dt>Liked posts</dt><dd data-stat="likes">0</dd></div><div><dt>Files opened</dt><dd data-stat="files">0</dd></div><div><dt>Clips played</dt><dd data-stat="media">0</dd></div><div><dt>Feed scrolled (px)</dt><dd data-stat="scroll">0</dd></div></dl><p class="privacy-note">Only activity inside this fictional desktop is recorded.</p></div>`
         renderStatus()
       },
     },
     ...assets.memes.map((item): AppDefinition => ({
-      id: item.id, title: `${item.file} — Picture Viewer`, icon: '🖼️', width: 440, height: 340,
+      id: item.id, title: `${item.file} — Picture Viewer`, icon: 'picture', width: 440, height: 340,
       build(body) {
         session.record({ type: 'file', id: item.id })
         body.innerHTML = `<div class="picture-viewer">${artMarkup(item)}<p class="image-caption">${item.caption}</p><div class="statusbar">${item.file}</div></div>`
       },
     })),
     ...assets.clips.map((clip): AppDefinition => ({
-      id: clip.id, title: `${clip.file} — Media Player`, icon: '🎞️', width: 500, height: 365,
+      id: clip.id, title: `${clip.file} — Media Player`, icon: 'film', width: 500, height: 365,
       build(body) {
         session.record({ type: 'file', id: clip.id })
         return createMediaPlayer(body, clip, session, audio)
@@ -337,6 +342,36 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
   document.addEventListener('visibilitychange', tick, { signal })
   renderPreferences()
   renderStatus()
+  if (returned) {
+    document.title = 'Welcome back.'
+    desktop.classList.add('returned', 'corruption-clock')
+    manager.open({
+      id: 'returned', title: 'you_were_here_before.txt — Notepad', icon: 'note', width: 430, height: 320,
+      build(body) {
+        const note = document.createElement('pre')
+        note.className = 'notepad returned-note'
+        note.textContent = [...(returned.facts.length ? returned.facts : ['You were here.']), '', 'your recommendations have been updated.', returned.saved ? '' : '(this visit was not saved)'].join('\n')
+        body.append(note)
+      },
+    })
+    dialog.innerHTML = `
+      <div class="dialog-title">Session complete</div>
+      <div class="dialog-content"><div class="entry-icon" aria-hidden="true">${iconMarkup('eye')}</div><div>
+        <h1 id="entry-title">Please close this tab.</h1>
+        <p>There is nothing else in here. There is quite a lot out there.</p>
+        <p class="privacy-note" data-memory-status>${returned.saved ? 'This run is remembered on this device only.' : ''}</p></div></div>
+      <div class="dialog-actions returned-actions">
+        <button type="button" class="classic-button" data-forget>Forget me</button>
+        <button type="button" class="classic-button" data-behind>Behind the Eye</button>
+        <button type="button" class="classic-button" data-again>Play again</button></div>`
+    dialog.querySelector('[data-forget]')!.addEventListener('click', () => {
+      resetMemory()
+      ai.forgetHistory()
+      dialog.querySelector('[data-memory-status]')!.textContent = 'Forgotten.'
+    }, { signal })
+    dialog.querySelector('[data-behind]')!.addEventListener('click', () => ai.openInspector(), { signal })
+    dialog.querySelector('[data-again]')!.addEventListener('click', returned.onRestart, { signal })
+  } else document.title = 'My Computer'
   dialog.showModal()
 
   return () => {

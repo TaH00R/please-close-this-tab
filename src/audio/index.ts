@@ -1,9 +1,11 @@
 import type { Phase } from '../state'
 
-// Original synthesized effects. No recorded media, samples, or external audio URLs.
+// Synthesized desktop effects, plus the licensed samples listed in ASSETS.md.
 type Bus = { gain: GainNode; sources: Set<AudioScheduledSourceNode>; retired: boolean }
 type ToneOptions = { delay?: number; end?: number; type?: OscillatorType; pan?: number; lowpass?: number }
 type NoiseOptions = { delay?: number; type?: BiquadFilterType; pan?: number; attack?: number }
+export type SampleOptions = { volume?: number; rate?: number; pan?: number; loop?: boolean; lowpass?: number; delay?: number; fade?: number; offset?: number; duration?: number }
+export type Voice = { stop: (fade?: number) => void; volume: (value: number, fade?: number) => void }
 type ClipCue = { at: number; frequency: number; end: number; duration: number }
 
 const CLIP_CUES: Record<string, readonly ClipCue[]> = {
@@ -31,6 +33,8 @@ export class GameAudio {
   private clip: { id: string; pause: () => void; bus: Bus | null } | null = null
   private muted: boolean
   private lastStep = -1
+  private readonly samples = new Map<string, Promise<AudioBuffer | null>>()
+  private readonly files = new Map<string, Promise<ArrayBuffer | null>>()
 
   constructor(muted: boolean) {
     this.muted = muted
@@ -229,6 +233,116 @@ export class GameAudio {
       }
     }
   }
+
+  /** Starts a clean, silent bus for the next 3D scene. */
+  scene(fade = .05) {
+    if (this.clip) this.stopClip(this.clip.id)
+    this.retire(this.phaseBus, fade)
+    this.phase = 'room'
+    this.roomLayers = []
+    this.phaseBus = this.createBus()
+  }
+
+  preload(names: string[]) {
+    for (const name of names) void (this.context ? this.sample(name) : this.file(name))
+  }
+
+  private file(name: string) {
+    let file = this.files.get(name)
+    if (!file) {
+      file = fetch(`${import.meta.env.BASE_URL}assets/audio/${name}.mp3`)
+        .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null)
+      this.files.set(name, file)
+    }
+    return file
+  }
+
+  private sample(name: string) {
+    let sample = this.samples.get(name)
+    if (!sample) {
+      sample = this.file(name).then(data => data && this.context ? this.context.decodeAudioData(data.slice(0)) : null).catch(() => null)
+      this.samples.set(name, sample)
+    }
+    return sample
+  }
+
+  /** Plays a recorded sample on the current scene's bus. Missing files are silent. */
+  play(name: string, options: SampleOptions = {}): Voice {
+    const context = this.context
+    const bus = this.phaseBus
+    if (!context || !bus) return { stop() {}, volume() {} }
+    const gain = context.createGain()
+    const volume = options.volume ?? 1
+    const asked = context.currentTime
+    let source: AudioBufferSourceNode | null = null
+    let stopped = false
+    gain.gain.value = options.fade ? 0 : volume
+    void this.sample(name).then(buffer => {
+      if (!buffer || stopped || bus.retired) return
+      // A one-shot that finished decoding too late would land on the wrong beat.
+      if (!options.loop && context.currentTime - asked > 1.5) return
+      source = context.createBufferSource()
+      source.buffer = buffer
+      source.loop = options.loop ?? false
+      source.playbackRate.value = options.rate ?? 1
+      const nodes: AudioNode[] = [gain]
+      let output: AudioNode = source
+      if (options.lowpass) {
+        const filter = context.createBiquadFilter()
+        filter.type = 'lowpass'
+        filter.frequency.value = options.lowpass
+        output = output.connect(filter)
+        nodes.push(filter)
+      }
+      if (options.pan && context.createStereoPanner) {
+        const panner = context.createStereoPanner()
+        panner.pan.value = Math.max(-1, Math.min(1, options.pan))
+        output = output.connect(panner)
+        nodes.push(panner)
+      }
+      output.connect(gain).connect(bus.gain)
+      this.register(bus, source, nodes)
+      const at = context.currentTime + (options.delay ?? 0)
+      if (options.fade) {
+        gain.gain.setValueAtTime(0, at)
+        gain.gain.linearRampToValueAtTime(volume, at + options.fade)
+      }
+      source.start(at, options.offset ?? 0)
+      if (options.duration) source.stop(at + options.duration)
+    })
+    return {
+      stop: (fade = .05) => {
+        if (stopped) return
+        stopped = true
+        const now = context.currentTime
+        gain.gain.cancelScheduledValues(now)
+        gain.gain.setValueAtTime(gain.gain.value, now)
+        gain.gain.linearRampToValueAtTime(0, now + fade)
+        try { source?.stop(now + fade) } catch { /* Not started or already stopped. */ }
+      },
+      volume: (value, fade = .3) => {
+        const now = context.currentTime
+        gain.gain.cancelScheduledValues(now)
+        gain.gain.setValueAtTime(gain.gain.value, now)
+        gain.gain.linearRampToValueAtTime(value, now + fade)
+      },
+    }
+  }
+
+  private lastFoot = 0
+  footstep(surface: 'wood' | 'concrete') {
+    this.lastFoot = this.lastFoot % 4 + 1
+    this.play(`footstep_${surface}_${this.lastFoot}`, { volume: .55, rate: .88 + Math.random() * .16 })
+  }
+
+  ring() {
+    for (const burst of [0, .42]) for (let i = 0; i < 6; i++) {
+      this.tone(this.phaseBus, i % 2 ? 1180 : 940, .055, .1, { delay: burst + i * .055, type: 'square', lowpass: 2600 })
+    }
+  }
+
+  thud(volume = .6) { this.tone(this.phaseBus, 70, .5, volume, { end: 28 }) }
+  tick(high = false) { this.tone(this.phaseBus, high ? 1900 : 1500, .025, .05, { end: 700, type: 'triangle' }) }
 
   startup() {
     for (const [index, frequency] of [261.63, 392, 523.25].entries()) {

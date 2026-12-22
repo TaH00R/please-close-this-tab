@@ -8,3 +8,6 @@ dist/
 .vercel/
 
 /assets/
+
+# Third-party packs that may not be redistributed (see ASSETS.md)
+/public/assets/
