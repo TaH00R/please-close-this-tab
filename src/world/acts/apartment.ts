@@ -5,8 +5,8 @@ import { artUrl } from '../../art'
 import { encounters } from '../encounters'
 import { eyeLevel, type Game, type Vec3 } from '../engine'
 import type { Recall } from '../memory'
-import { grimeTexture, nightWindowTexture } from '../textures'
-import { artTexture, Eye, figure, Person, rumpled } from '../things'
+import { grimeTexture, labelTexture, nightWindowTexture } from '../textures'
+import { artTexture, Eye, figure, Person, phone, rumpled } from '../things'
 
 const X = 2.7
 const Z = 3
@@ -81,7 +81,7 @@ export async function apartmentAct(game: Game, memory: Recall) {
   mirror.getRenderTarget().texture.magFilter = THREE.NearestFilter
   game.scene.add(mirror)
   for (const [y, z, h, d] of [[.75, .95, .06, .84], [2.09, .95, .06, .84], [1.42, .55, 1.4, .06], [1.42, 1.35, 1.4, .06]]) game.box([X - .03, y, z], [.06, h, d], wood)
-  const grime = game.panel([X - .045, 1.42, .95], .72, 1.3, -Math.PI / 2, new THREE.MeshBasicMaterial({ map: grimeTexture(8), transparent: true, opacity: .5, depthWrite: false }))
+  const grime = game.panel([X - .045, 1.42, .95], .72, 1.3, -Math.PI / 2, new THREE.MeshBasicMaterial({ map: grimeTexture(8), transparent: true, opacity: .68, depthWrite: false }))
   grime.renderOrder = 2
   const self = new Person(game, [0, 0, 0], 0, 'tired', 1.7)
   self.pose('slump')
@@ -102,7 +102,7 @@ export async function apartmentAct(game: Game, memory: Recall) {
     }
     // The reflection's head arrives a moment after yours.
     headDelay += (game.pitch - headDelay) * Math.min(1, dt * 2.2)
-    if (follow) self.nod(.12 - headDelay)
+    if (follow) self.nod(.21 - headDelay + (game.calm ? 0 : Math.sin(game.time * 2.1) * .025))
   })
 
   // Door, bin, basket, walls.
@@ -113,7 +113,11 @@ export async function apartmentAct(game: Game, memory: Recall) {
   game.solid(-1.75, -1.35, 2.5, 2.9)
   const basket = game.mesh(new THREE.CylinderGeometry(.27, .22, .46, 9, 1, true), game.lambert({ map: game.texture('T_Burlap'), side: THREE.DoubleSide }), [2.3, .23, 2.05])
   game.solid(2.05, 2.55, 1.8, 2.3)
-  const clock = game.model('Prop_WallClock_3AM', [.72, 1.95, -Z + .02], 0)
+  const clock = game.model('WALLCLOCK', [.72, 1.8, -Z + .02])
+  if (!clock.children.length) {
+    const display = labelTexture(['3:33 AM'], { width: 72, height: 24, paper: '#181710', ink: '#be734f' })
+    game.panel([.72, 1.95, -Z + .02], .36, .12, 0, game.glow({ map: display }))
+  }
   for (const [name, x, y, turn, z, w, h] of [['T_Polaroid', X - .012, 1.55, -1, 1.9, .2, .24], ['T_HaveYouSeen', -X + .012, 1.5, 1, .35, .34, .46], ['T_FamilyPhoto', -X + .012, 1.45, 1, 2.3, .32, .28]] as [string, number, number, number, number, number, number][]) {
     game.decal([x, y, z], w, h, turn * Math.PI / 2, game.texture(name))
   }
@@ -184,7 +188,7 @@ export async function apartmentAct(game: Game, memory: Recall) {
   await game.say('When did I last sleep?', 2)
   // You hold still. It does not.
   follow = false
-  for (let i = 1; i <= 5; i++) { self.turnHead(0, i * .075); game.audio.tick(); await game.wait(.17) }
+  if (!game.calm) for (let i = 1; i <= 5; i++) { self.turnHead(0, i * .075); game.audio.tick(); await game.wait(.17) }
   await game.wait(1.1)
   if (!game.calm) {
     self.face('reflection')
@@ -205,6 +209,43 @@ export async function apartmentAct(game: Game, memory: Recall) {
   buzz.volume(.4)
   await game.say('No.', 1)
   game.canMove = game.canLook = true
+
+  // After walking away, a second glance can catch the reflection back in the feed.
+  const wrist = self.root.getObjectByName('handR')
+  if (wrist) {
+    let leftMirror = false
+    const stopWatching = game.every(() => {
+      if (!game.canMove || game.calm || game.busy) return
+      if (game.facing(mirror) < .4) leftMirror = true
+      if (!leftMirror || game.distance(mirror) > 1.85 || game.facing(mirror) < .95) return
+      stopWatching()
+      follow = false
+      self.pose('phone')
+      const post = artTexture(memory.items[0].id)
+      post.wrapT = THREE.RepeatWrapping
+      const hand = self.root.worldToLocal(wrist.getWorldPosition(new THREE.Vector3()))
+      const handset = phone(game, [hand.x, hand.y + .06, hand.z], post, self.root)
+      handset.rotation.x = -1
+      handset.scale.setScalar(1.25)
+      const glow = game.point([0, .075, -.04], 0x91b3ca, .14, .62, handset)
+      const start = game.time
+      const stopScrolling = game.every(() => {
+        const t = game.time - start
+        if (game.calm || !game.canMove || t >= 2.4) {
+          stopScrolling()
+          handset.visible = false
+          self.pose('slump')
+          follow = true
+          return
+        }
+        const swipe = Math.floor(t * 9) % 9
+        post.offset.y = -Math.min(swipe, 4) / 4
+        glow.intensity = .14 + .015 * Math.min(swipe, 4)
+        handset.rotation.x = -1 + Math.sin(swipe * .7) * .08
+        self.nod(.44 + Math.min(swipe, 4) * .025)
+      })
+    })
+  }
 
   // ---- Cleaning, with the room objecting.
   let held: Clutter[] = []

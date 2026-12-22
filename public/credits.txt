@@ -1,0 +1,79 @@
+Please Close This Tab — credits
+
+Logo and favicon created for the game with OpenAI ImageGen.
+Desktop art, fictional posts, procedural props and synthesized effects are original.
+
+Game assets retain their respective authors’ terms.
+
+| Used for | Author and pack | Terms given by the author |
+| --- | --- | --- |
+| Wall, floor and surface textures | Black Star (390mazin), Free PSX Horror Textures | Free, commercial use allowed. Do not redistribute as a pack. |
+| Textures, props, sound | LESED, Free Horror Jam Kit | Free in games. Do not share the files themselves. No AI training. |
+| Street and late-night props | NehibikiLabo, Free PSX Late-Night Japan Horror Starter | Free, no attribution needed. No standalone resale. |
+| Room furniture | Ghinem, PSX Free Pack: 90s TV room | Free in personal and commercial projects. No standalone redistribution. |
+| Props | Nickben12, PSX Horror Starter Pack | Free in games. No standalone redistribution. |
+| Character | JashiPSX, Simple Character PSX | Free in games. Do not redistribute the files. Credit appreciated. |
+| Music and effects | Pablo Alegría, Psx Horror Music & SFX | Credit requested. |
+
+All of these come from itch.io. Pack sources: [Black Star](https://390mazin.itch.io), [LESED](https://lesed.itch.io), [NehibikiLabo](https://nehibikilabo.itch.io), [Ghinem](https://ghinem.itch.io), [Nickben12](https://nickben12.itch.io), [JashiPSX](https://jashi-psx.itch.io), and Pablo Alegría's PSX Horror Music & SFX. Model and texture filenames retain their source names. The environment uses the Original PSX texture set and LESED's 128px textures. Furniture and character GLBs contain their own diffuse textures.
+
+## Organic models
+
+| Runtime file | Source and author | Licence |
+| --- | --- | --- |
+| `blue_eyeball_free.glb` | [Blue Eyeball (Free), Tom Hodes](https://sketchfab.com/3d-models/blue-eyeball-free-18915d2f17a2431fbefeb3eaf4411f16) | CC BY 4.0 |
+| `low_poly_eyeball.glb` | [Low Poly Eyeball, BurritoDog](https://sketchfab.com/3d-models/low-poly-eyeball-82ce133e9b8b4c26a11b48aea473299b) | CC BY 4.0 |
+| `anatomical_heart_3d_model-2.glb` | [Anatomical Heart 3d Model-2, marminap](https://sketchfab.com/3d-models/anatomical-heart-3d-model-2-ed37393be2a047b2bf3a69ad2b7239da) | CC BY 4.0 |
+
+[CC BY 4.0 licence](https://creativecommons.org/licenses/by/4.0/). Models are modified in the renderer with resized nearest-filtered maps, matte lighting, procedural eyelids and vessels, and animated poses. Attribution is also shown in the game's credits.
+
+Freesound recordings
+https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+| Sound | Author | Licence |
+| --- | --- | --- |
+| [386530](https://freesound.org/s/386530/) | GlennM | CC BY 3.0 |
+| [777085](https://freesound.org/s/777085/) | RadskullC | CC BY 4.0 |
+| [853703](https://freesound.org/s/853703/) | AleXZavesa | CC BY 4.0 |
+| [273625](https://freesound.org/s/273625/) | sauron974 | CC0 |
+| [338857](https://freesound.org/s/338857/) | martian | CC0 |
+| [595050](https://freesound.org/s/595050/) | insaind | CC0 |
+| [595482](https://freesound.org/s/595482/) | SavReese | CC0 |
+| [718345](https://freesound.org/s/718345/) | rydra_wong | CC0 |
+| [845391](https://freesound.org/s/845391/) | bassimat | CC0 |
+| [881762](https://freesound.org/s/881762/) | Qvantor | CC0 |
+
+The recorded sounds are converted to MP3, trimmed and mixed in the existing scene audio bus. The Freesound recording IDs map to sound IDs as follows.
+
+| Runtime ID | Recording ID |
+| --- | --- |
+| buzz | 273625 |
+| drips | 338857 |
+| breathing | 386530 |
+| heartbeat | 595050 |
+| squelch | 595482 (trimmed excerpt, gain adjusted) |
+| distort | 718345 |
+| scream | 777085 |
+| drone | 845391 |
+| glass | 853703 |
+| crt_off | 881762 |
+
+The LESED sound IDs retain their file basenames (including concrete and wood footsteps, drips, whispers, doors, and power down). The Pablo Alegría recordings are mapped as follows.
+
+| Runtime ID | Original MP3 |
+| --- | --- |
+| amb_eyes | Creepy Ambience 1 master |
+| amb_hearts | Creepy Ambience 3 Master |
+| amb_room | Creepy Ambience 4 Track |
+| amb_void | Creepy Ambience 5 track |
+| wind | Wind Sfx |
+| scare_a | Jumpscare Sfx |
+| scare_b | Jumpscare Sfx 2 |
+| death | Death Sfx |
+| creep_a | Creepy Sound Sfx 2 |
+| riser | Dark Riser |
+
+The full local edition also uses LESED’s Gravewire font. The public build
+uses procedural replacements for restricted character, prop and sound files.

@@ -2,6 +2,8 @@ import { iconMarkup } from '../art'
 import { artMarkup, assets, posts } from '../assets'
 import type { DirectorClient } from '../ai/client'
 import type { GameAudio } from '../audio'
+import { summarizeSession } from '../ai/telemetry'
+import { preferenceScore } from '../ai/contract'
 import { readMemory, resetMemory } from '../memory'
 import { DESKTOP_DURATION, savePreferences, type Corruption, type Preferences, type RevealReason, type Session } from '../state'
 import { createMediaPlayer } from './media'
@@ -16,7 +18,39 @@ const shortcuts = [
   { id: 'room', title: 'room.jpg', icon: 'picture' },
   { id: 'screen-time', title: 'Screen time', icon: 'clock' },
   { id: 'reveal', title: 'DO_NOT_OPEN.exe', icon: 'eye' },
+  { id: 'bin', title: 'Recycle Bin', icon: 'bin' },
 ] as const
+
+const deletedFiles = [
+  { id: 'draft', name: 'finish_essay.doc', text: 'I had a sentence for the ending.\nI opened the phone to write it down.' },
+  { id: 'wash', name: 'laundry.txt', text: 'The machine stopped an hour ago.\nI’ll get up when this one ends.' },
+  { id: 'sleep', name: 'bedtime.txt', text: '11:00 PM   lights out\n11:05 PM   lights out\n11:10 PM   lights out\n\n3:33 AM    dismiss all' },
+  { id: 'readme', name: 'readme_old.txt', text: `I wrote the part that picks the next post.
+
+We used to stop when the queue ran out.
+People went to bed. I could see it in the graph.
+
+I was the one who filled the queue again.
+
+Last night I waited for the last post.
+I knew better.` },
+]
+
+function algorithmLog(session: Session) {
+  const { content, counts } = summarizeSession(session)
+  const ranked = content.sort((a, b) => preferenceScore(b) - preferenceScore(a))
+  return [
+    'recommendation service / current session',
+    'objective     keep this window open',
+    `feed scroll   ${counts.scrollPixels} px`,
+    `active likes  ${session.likedPostIds.size}`,
+    '',
+    ...ranked.map(item => `${item.id}  score ${preferenceScore(item)}\n  views ${item.views}  likes ${item.likes}  returns ${item.revisits}`),
+    '',
+    ranked.length ? `keep close    ${ranked[0].id}` : 'waiting for a signal',
+    'stop condition    missing',
+  ].join('\n')
+}
 
 function formatTime(ms: number): string {
   const seconds = Math.floor(ms / 1000)
@@ -78,13 +112,13 @@ export function mountDesktop(
       <dialog class="entry-dialog" aria-labelledby="entry-title">
         <div class="dialog-title">Welcome to your computer</div>
         <div class="dialog-content">
-          <div class="entry-icon" aria-hidden="true">${iconMarkup('eye')}</div>
+          <img class="entry-icon" src="/logo.png" alt="">
           <div>
             <h1 id="entry-title">Please close this tab.</h1>
             <p>It doesn't want you dead. It wants you online.</p>
             <p class="entry-warning">A short horror game, about ten minutes. Contains blood, eyes, sudden loud scares and distorted faces. Headphones help.</p>
             <p class="privacy-note">Game event counts and fictional content IDs may be sent to Groq or Gemini. Up to five completed runs are remembered on this device. Memory can be reset.</p>
-            ${memory ? `<p class="return-memory">You left the room before. Last session: ${Math.floor(memory.elapsedSeconds / 60)}m ${memory.elapsedSeconds % 60}s. <button class="memory-reset-link" type="button">Forget previous run</button></p>` : ''}
+            ${memory ? `<p class="return-memory">Restoring session ${memory.completed}. Last visit lasted ${formatTime(memory.elapsedSeconds * 1000)}. ${memory.likedPosts ? 'I kept the hearts.' : 'I left your place open.'} <button class="memory-reset-link" type="button">Forget previous run</button></p>` : ''}
             <label><input type="checkbox" data-preference="reducedEffects"> Reduce screen effects</label>
             <label><input type="checkbox" data-preference="muted"> Mute sounds</label>
           </div>
@@ -113,9 +147,15 @@ export function mountDesktop(
 
   function renderStatus() {
     for (const elapsed of root.querySelectorAll<HTMLOutputElement>('[data-elapsed]')) elapsed.value = formatTime(session.elapsedMs)
-    const jumped = session.corruption.has('clock')
-    root.querySelector('[data-clock]')!.textContent = jumped ? '3:12 AM' : '9:47 PM'
+    const jumped = returned || session.corruption.has('clock')
+    root.querySelector('[data-clock]')!.textContent = jumped ? '3:33 AM' : '9:47 PM'
     root.querySelector('[data-clock-date]')!.textContent = jumped ? 'Tuesday' : 'Monday'
+    const log = root.querySelector<HTMLElement>('[data-algorithm-log]')
+    if (log && log.dataset.events !== String(session.events.length)) {
+      log.dataset.events = String(session.events.length)
+      const text = algorithmLog(session)
+      if (log.textContent !== text) log.textContent = text
+    }
     const values = {
       likes: session.likedPostIds.size,
       files: session.events.filter(event => event.type === 'file').length,
@@ -129,6 +169,8 @@ export function mountDesktop(
 
   function applyCue(cue: Corruption) {
     desktop.classList.add(`corruption-${cue}`)
+    if (cue === 'wallpaper') document.title = 'My Comput_er'
+    if (cue === 'cursor') document.title = 'Our Computer'
     if (cue === 'notification') {
       notification.hidden = false
       audio.notification()
@@ -151,6 +193,34 @@ export function mountDesktop(
   }
 
   const definitions: AppDefinition[] = [
+    {
+      id: 'bin', title: 'Recycle Bin', icon: 'bin', width: 515, height: 340,
+      build(body) {
+        body.innerHTML = `<div class="explorer-toolbar"><label><input type="checkbox"> Show hidden files</label></div>
+          <div class="file-grid">${deletedFiles.map(file => fileButton(file.id, file.name, 'doc')).join('')}
+          ${fileButton('algorithm', 'algorithm.log', 'note')}</div>
+          <div class="statusbar">Deleted at 3:33 AM</div>`
+        const log = body.querySelector<HTMLElement>('[data-open="algorithm"]')!
+        const toggle = body.querySelector('input')!
+        log.hidden = true
+        toggle.addEventListener('change', () => { log.hidden = !toggle.checked })
+      },
+    },
+    ...deletedFiles.map((file): AppDefinition => ({
+      id: file.id, title: file.name + ' — Notepad', icon: 'note', width: 435, height: 325,
+      build(body) {
+        const note = document.createElement('pre')
+        note.className = 'notepad'
+        note.textContent = file.text
+        body.append(note)
+      },
+    })),
+    {
+      id: 'algorithm', title: 'algorithm.log — Notepad', icon: 'note', width: 430, height: 350,
+      build(body) {
+        body.innerHTML = '<pre class="notepad" data-algorithm-log></pre>'
+      },
+    },
     {
       id: 'memes', title: 'Memes', icon: 'folder', width: 460, height: 300,
       build(body) {
@@ -356,7 +426,7 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
     })
     dialog.innerHTML = `
       <div class="dialog-title">Session complete</div>
-      <div class="dialog-content"><div class="entry-icon" aria-hidden="true">${iconMarkup('eye')}</div><div>
+      <div class="dialog-content"><img class="entry-icon" src="/logo.png" alt=""><div>
         <h1 id="entry-title">Please close this tab.</h1>
         <p>There is nothing else in here. There is quite a lot out there.</p>
         <p class="privacy-note" data-memory-status>${returned.saved ? 'This run is remembered on this device only.' : ''}</p></div></div>

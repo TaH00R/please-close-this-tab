@@ -1,4 +1,4 @@
-import { artUrl } from './art'
+import { artUrl } from './art.js'
 
 // Fictional content registry. The pictures are drawn in art.ts, in the browser only.
 export const assets = {

@@ -10,6 +10,7 @@ const CREDITS = [
   ['PLEASE CLOSE THIS TAB', 'a game about five more minutes'],
   ['Props', 'Nickben12 · Ghinem · NehibikiLabo'],
   ['Character', 'JashiPSX'],
+  ['Organic models · CC BY 4.0', 'Tom Hodes · BurritoDog · marminap\nSource links in credits.txt'],
   ['Textures', 'Black Star (390mazin) · LESED'],
   ['Music and sound', 'Pablo Alegría · LESED'],
   ['Freesound', 'GlennM · AleXZavesa · RadskullC · insaind · rydra_wong\nsauron974 · martian · SavReese · bassimat · Qvantor'],
@@ -51,7 +52,7 @@ export async function voidAct(game: Game, memory: Recall) {
     object.scale.multiplyScalar(size)
     drifting.push({ object, speed: 1 + random() * 1.1, spin: new THREE.Vector3(random() - .5, random() - .5, random() - .5) })
   }
-  for (const name of ['Room_CRT_TV_90s', 'WALLCLOCK', 'Prop_WallClock_3AM', 'Bed_01', 'POLTRONA', 'BOOK', 'BOOK_B', 'RADIO', 'DESKLAMP', 'Rocking_Chair_01', 'TVREMOTE', 'Doll_01', 'WALLCLOCK', 'Prop_CRT_SecurityMonitor', 'NIGHTSTAND', 'Prop_Payphone']) add(game.model(name, [0, 0, 0], random() * 6), name.includes('CLOCK') || name === 'TVREMOTE' ? 1.7 : .9)
+  for (const name of ['Room_CRT_TV_90s', 'WALLCLOCK', 'WALLCLOCK', 'Bed_01', 'POLTRONA', 'BOOK', 'BOOK_B', 'RADIO', 'DESKLAMP', 'Rocking_Chair_01', 'TVREMOTE', 'Doll_01', 'WALLCLOCK', 'Prop_CRT_SecurityMonitor', 'NIGHTSTAND', 'Prop_Payphone']) add(game.model(name, [0, 0, 0], random() * 6), name.includes('CLOCK') || name === 'TVREMOTE' ? 1.7 : .9)
   for (let i = 0; i < 6; i++) add(phone(game, [0, 0, 0], artTexture(memory.items[i % memory.items.length].id, i % 3 === 2 ? 'eyes' : 'none')), 2.4)
   for (let i = 0; i < 7; i++) add(rumpled(game, [0, 0, 0], .3, .4, .06, game.texture(i % 2 ? 'T_LabNotes' : 'T_Paper'), i + 60))
   for (let i = 0; i < 7; i++) { const eye = new Eye(game, [0, 0, 0], .18 + random() * .3, [0, 0, 1], 60 + i); eyes.push(eye); add(eye.group) }

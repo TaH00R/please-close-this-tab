@@ -9,5 +9,47 @@ dist/
 
 /assets/
 
-# Third-party packs that may not be redistributed (see ASSETS.md)
-/public/assets/
+# Local design notes and raw download index
+/AGENTS.md
+/AI_DIRECTOR.md
+/ASSETS.md
+/ASSET_MANIFEST.txt
+/AUDIO_DIRECTION.md
+/CLAUDE_EXTENDED_HORROR.md
+/CODEX_PROMPTS.md
+/FINAL_IMPLEMENTATION.md
+/GAME_DESIGN.md
+/HORROR_ASSET_CHECKLIST.md
+/HORROR_OVERHAUL.md
+/IMPLEMENTATION.md
+/SUBMISSION.md
+/VISUAL_DIRECTION.md
+
+# Keep the licensed local edition out of the public repository by default.
+/public/assets/*
+!/public/assets/models/
+!/public/assets/textures/
+!/public/assets/audio/
+/public/assets/models/*
+!/public/assets/models/blue_eyeball_free.glb
+!/public/assets/models/low_poly_eyeball.glb
+!/public/assets/models/anatomical_heart_3d_model-2.glb
+!/public/assets/models/Room_Kotatsu_Table.glb
+!/public/assets/models/Room_CRT_TV_90s.glb
+!/public/assets/models/Machine_Vending_Outdoor.glb
+!/public/assets/models/Prop_Platform_Bench.glb
+!/public/assets/models/Prop_Payphone.glb
+!/public/assets/models/Prop_CRT_SecurityMonitor.glb
+/public/assets/textures/*
+!/public/assets/textures/T_*.png
+/public/assets/audio/*
+!/public/assets/audio/buzz.mp3
+!/public/assets/audio/drips.mp3
+!/public/assets/audio/breathing.mp3
+!/public/assets/audio/heartbeat.mp3
+!/public/assets/audio/squelch.mp3
+!/public/assets/audio/distort.mp3
+!/public/assets/audio/scream.mp3
+!/public/assets/audio/drone.mp3
+!/public/assets/audio/glass.mp3
+!/public/assets/audio/crt_off.mp3

@@ -3,7 +3,7 @@ import { seeded } from '../../art'
 import { eyeLevel, type Game, type Vec3 } from '../engine'
 import type { Recall } from '../memory'
 import { labelTexture } from '../textures'
-import { artTexture, Eye, phone } from '../things'
+import { artTexture, bloodDrips, Eye, phone } from '../things'
 
 const W = 2.3
 const D = 3.2
@@ -28,7 +28,14 @@ export async function eyesAct(game: Game, memory: Recall) {
     lamp.target.position.x = swing * 6
     spill.position.x = lamp.position.x = swing * -.8
   })
-  game.model('Room_Kotatsu_Table', [0, 0, -1.1], 0, .72)
+  const table = game.model('Room_Kotatsu_Table', [0, 0, -1.1], 0, .72)
+  table.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return
+    if (object.material instanceof THREE.MeshLambertMaterial) {
+      const material = game.lambert({ map: object.material.map, color: 0xb0a28a })
+      object.material = material
+    }
+  })
   game.solid(-.6, .6, -1.65, -.55)
   const screen = labelTexture(['1 NEW', 'POST'], { width: 48, height: 96, paper: '#dfe9ef', ink: '#1a2430', font: 14 })
   const handset = phone(game, [0, .33, -1.02], screen)
@@ -55,6 +62,7 @@ export async function eyesAct(game: Game, memory: Recall) {
   // Eyes in every surface.
   const random = seeded(2212)
   const eyes: Eye[] = []
+  const dripping: Vec3[] = []
   const taken: THREE.Vector3[] = []
   const surfaces: { normal: Vec3; at: (u: number, v: number) => Vec3; chance: number }[] = [
     { normal: [0, 0, 1], at: (u, v) => [u * W * .92, .4 + v * 1.8, -D], chance: 9 },
@@ -79,18 +87,31 @@ export async function eyesAct(game: Game, memory: Recall) {
       eyes.push(eye)
       if (surface.normal[1] === 0 && random() > .35) {
         const n = surface.normal
+        if (at[1] > .6 && dripping.length < 10) dripping.push([at[0] + n[0] * radius * .45, at[1] - radius * .8, at[2] + n[2] * radius * .45])
         game.decal([at[0] + n[0] * .012, at[1] - radius - .3, at[2] + n[2] * .012], radius * 1.3, .75, Math.atan2(n[0], n[2]), game.texture('T_BloodTrail'), .8)
       }
       break
     }
   }
+  bloodDrips(game, dripping, 91)
   game.decal([.9, .012, .6], 1.1, 1.1, 'floor', game.texture('T_BloodPool'), .75)
+  game.decal([-1.74, .013, -2.1], .88, 1.3, 'floor', game.texture('T_BloodPool'), .65)
+  game.decal([1.86, .014, 1.45], .71, .48, 'floor', game.texture('T_BloodPool'), .55)
   game.decal([-W + .012, 1.2, 1.4], 1, 1, Math.PI / 2, game.texture('T_Handprints'), .8)
 
+  // One socket looks down even when the rest turn together.
+  const reluctant = eyes[0]
+  const averted = reluctant.group.position.clone().add(new THREE.Vector3(.65, -1, 1))
+  reluctant.locked = true
   const look = new THREE.Vector3()
   let lookAt: Vec3 | null = null
   game.every(() => {
     for (const eye of eyes) {
+      if (eye === reluctant) {
+        eye.open = game.facing(eye.group) > .94 ? 0 : .45
+        eye.update(game, averted)
+        continue
+      }
       // They mind being stared at.
       if (!eye.locked) eye.open = game.facing(eye.group) > .985 && game.distance(eye.group) < 2.6 ? .04 : .55
       eye.update(game, lookAt ? look.set(...lookAt) : game.camera.position)
@@ -109,7 +130,10 @@ export async function eyesAct(game: Game, memory: Recall) {
     if (game.time > nextRing) { nextRing = game.time + 2.6; game.audio.ring() }
     if (game.time > nextLaugh) {
       nextLaugh = game.time + 5 + random() * 3
-      game.audio.play('distort', { volume: .32, pan: [-.9, .85, -.2, .5][laughs++ % 4], rate: .72, lowpass: 900, offset: (laughs * 3.1) % 12, duration: 4 })
+      const eye = eyes[laughs++ % eyes.length]
+      const direction = eye.group.position.clone().sub(game.position).normalize()
+      const pan = direction.dot(new THREE.Vector3(Math.cos(game.yaw), 0, -Math.sin(game.yaw)))
+      game.audio.play('distort', { volume: .27, pan,  rate: .72, lowpass: 900, offset: (laughs * 3.1) % 12, duration: 4 })
     }
   })
 
@@ -157,7 +181,7 @@ export async function eyesAct(game: Game, memory: Recall) {
   }
   if (game.facing(giant.group) <= .72) await game.turnTo([0, 1.45, D], .35)
   await game.wait(.55)
-  game.audio.play('scare_a', { volume: 2.2 })
+  game.audio.play('scare_a', { volume: 1.1 })
   game.audio.play('scream', { volume: .5, rate: .8, duration: 1.1 })
   game.tape = 1
   giant.dilation = 1.9

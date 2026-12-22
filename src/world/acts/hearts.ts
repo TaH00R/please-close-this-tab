@@ -6,7 +6,7 @@ import { eyeLevel, type Game, type Vec3 } from '../engine'
 import type { MemoryItem, Recall } from '../memory'
 import { labelTexture } from '../textures'
 import { switchClue } from './clue'
-import { artTexture, Eye, fleshMap, Heart, tube } from '../things'
+import { artTexture, bloodDrips, Eye, fleshMap, Heart, tube } from '../things'
 
 const R = 4.5
 const H = 3.3
@@ -163,7 +163,7 @@ function refusalPuzzle(game: Game, station: Station, memory: Recall) {
 
 export async function heartsAct(game: Game, memory: Recall, config: PuzzleConfig) {
   document.title = "Don't leave yet."
-  game.begin({ background: 0x080303, fog: [2.8, 12], ambient: [0xa8827a, 0x5a2c26, 1.9], start: eyeLevel(0, 0), bounds: [-R, R, -R, R], surface: 'concrete', exposure: 1.9 })
+  game.begin({ background: 0x080303, fog: [2.8, 12], ambient: [0x9a8376, 0x412d29, 1.25], start: eyeLevel(0, 0), bounds: [-R, R, -R, R], surface: 'concrete', exposure: 1.9 })
   game.tape = .16
   const flesh = fleshMap()
   game.shell([-R, R, -R, R], H, game.texture('03_metal_blood_smear'), flesh, flesh, 2.3, [0x6b5148, 0x9a7a70, 0x6d524c])
@@ -200,6 +200,17 @@ export async function heartsAct(game: Game, memory: Recall, config: PuzzleConfig
   const beat = game.audio.play('heartbeat', { volume: 1, loop: true })
   game.audio.play('drips', { volume: .3, loop: true, rate: .7 })
 
+  // Above the gap behind the spawn. This one has no station or severable connection.
+  const engine = new Heart(game, [0, 2.88, 3.92], 3.33, 0, H)
+  engine.group.rotation.y = Math.PI
+  engine.group.scale.set(.8, 1, .8)
+  const tag = game.panel([0, 2.46, 3.84], .69, .16, Math.PI,
+    game.lambert({ map: labelTexture(['RECOMMENDATIONS'], { height: 28, font: 12 }), emissive: 0x211913 }))
+  game.every(dt => {
+    tag.visible = game.distance(engine.group) < 2.4
+    engine.update(dt)
+  })
+
   const lights: THREE.PointLight[] = []
   let solved = 0
   const stations = config.order.map((template, index): Station => {
@@ -208,7 +219,10 @@ export async function heartsAct(game: Game, memory: Recall, config: PuzzleConfig
     const place = (x: number, y: number, z: number): Vec3 => [dx * (3.2 - z) - dz * x, y, dz * (3.2 - z) + dx * x]
     const item = memory.items[index % memory.items.length]
     const heart = new Heart(game, place(0, 1.92, 0), template === 'timing' ? config.pulseMs / 1000 : 1.7 + index * .13, index * .37, H)
-    const light = game.point(place(0, 2.1, 1), 0xffa384, 5, 4.6)
+    heart.group.rotation.y = -angle
+    const [stainX, , stainZ] = place(.12, 0, .16)
+    game.decal([stainX, .013, stainZ], .9, .63, 'floor', game.texture('T_BloodPool'), .63)
+    const light = game.point(place(0, 2.1, 1), 0xe4b394, 4.5, 4.6)
     lights.push(light)
     const [cx, , cz] = place(0, 0, -.15)
     game.solid(cx - .55, cx + .55, cz - .55, cz + .55)
@@ -249,6 +263,7 @@ export async function heartsAct(game: Game, memory: Recall, config: PuzzleConfig
     return station
   })
 
+  bloodDrips(game, [[-.8, 3.1, -1.2], [1.2, 2.9, .9], [-2.7, 2.8, .5], [2.6, 2.8, -1.5]], 124)
   let shown = ''
   const readLabels = () => {
     const near = stations.find(station => !station.solved && game.distance(station.heart.group) < 2.7 && game.facing(station.heart.group) > .7)

@@ -3,7 +3,7 @@ import {
   actionTypes, heartTemplates, allowedDialogue, allowedTargets, localResult, memoryIds, observedIds, postIds,
   preferenceScore, requestSchema, targets, themes, validateScenario,
   type DirectorRequest, type DirectorResult, type ProviderAttempt, type Scenario,
-} from '../src/ai/contract'
+} from '../src/ai/contract.js'
 
 const MAX_BODY_BYTES = 8192
 const MAX_PROVIDER_BYTES = 65536

@@ -1,5 +1,4 @@
-// Procedural stand-ins for the assets in the manifest that need an account to
-// download (eyeballs, heart), plus decals. Baked once, then reused.
+// Procedural surface and anatomy textures, including fallbacks for supplied assets.
 import * as THREE from 'three'
 import { seeded } from '../art'
 
@@ -153,6 +152,40 @@ export function drawCracks(canvas: HTMLCanvasElement, width: number, height: num
   for (let i = 0; i < 15; i++) branch(cx + (random() - .5) * 14, cy + (random() - .5) * 14, i * .42 + random() * .5, canvas.width * (.25 + random() * .5), .8 + random() * 1.1)
 }
 
+/** Cut irregular translucent stains out of supplied PSX blood textures. */
+export function bloodTexture(seed: number, trail: boolean, source?: CanvasImageSource): THREE.CanvasTexture {
+  const size = 128
+  const [canvas, ctx] = make(size, size)
+  if (source) ctx.drawImage(source, 0, 0, size, size)
+  else { ctx.fillStyle = '#4b1514'; ctx.fillRect(0, 0, size, size) }
+  const image = ctx.getImageData(0, 0, size, size)
+  const noise = valueNoise(seed)
+  const random = seeded(seed)
+  const drops = Array.from({ length: 14 }, () => ({
+    x: .2 + random() * .6, y: .23 + random() * .68, r: .012 + random() * .055,
+  }))
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size
+    const n = noise(x / 7, y / 9)
+    const drift = (noise(y / 11, 4) - .5) * .17
+    const distance = trail
+      ? Math.abs(u - .5 + drift) / (.12 + .14 * (1 - v)) + Math.max(0, .1 - v) * 8 + Math.max(0, v - .76) * 5
+      : Math.hypot((u - .48) / .39, (v - .49) / .32)
+    const edge = 1 - distance + (n - .5) * 1.15
+    const spatter = drops.some(drop => Math.hypot(u - drop.x, v - drop.y) < drop.r * (.65 + n * .7))
+    const alpha = Math.max(spatter ? .68 : 0, Math.min(.94, Math.max(0, edge * 4)))
+    const index = (y * size + x) * 4
+    image.data[index] *= .55 + n * .6
+    image.data[index + 1] *= .48 + n * .45
+    image.data[index + 2] *= .48 + n * .5
+    image.data[index + 3] = Math.round(alpha * 255)
+  }
+  ctx.putImageData(image, 0, 0)
+  const texture = toTexture(canvas)
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping
+  return texture
+}
+
 /** Grime for mirrors and glass. Transparent. */
 export function grimeTexture(seed: number, tone = '58,50,36'): THREE.CanvasTexture {
   const noise = valueNoise(seed)
@@ -187,31 +220,35 @@ export function characterTexture(source: CanvasImageSource, kind: Face): THREE.C
     for (const side of [-1, 1]) {
       const v = side * 12.5
       if (!grin) {
-        dot(-4, v, 8, 9, '#3a1a1cb8')
-        dot(0, v, 3, 6, '#cdb3a0')
+        dot(-4, v, 7, 9, '#553133a8')
+        dot(0, v, 2.5, 6, '#bba08d')
         dot(0, v, 3, 2, '#140c0b')
         ctx.fillStyle = '#a82a25'
         ctx.fillRect(453, 239 + v - 5, 1, 3)
         ctx.fillRect(455, 239 + v + 3, 1, 3)
       } else {
-        dot(0, v, 9, 9, '#120506')
-        dot(0, v, 7, 8, '#eadfc8')
-        dot(0, v, 1.6, 2, '#000')
+        dot(-1, v, 5, 9, '#321315')
+        dot(side * 1.2, v, side === 1 ? 3 : 4.5, 7, '#cfb2a1')
+        dot(side * 1.2, v - 1, 2, 2, '#170a09')
         ctx.fillStyle = '#a3231f'
         for (let i = 0; i < 6; i++) ctx.fillRect(449 + random() * 11, 239 + v - 6 + random() * 12, 1, 3)
       }
     }
-    if (grin) for (let v = -22; v <= 22; v++) {
-      const bend = (v / 22) ** 2
-      const top = Math.round(-19 + bend * 17)
-      const depth = Math.round(9 * (1 - bend) + 2)
+    if (grin) for (let v = -18; v <= 20; v++) {
+      const bend = (v / (v < 0 ? 18 : 20)) ** 2
+      const top = Math.round(-19 + bend * 8 + v * .09)
+      const depth = Math.round(5 * (1 - bend) + 2)
       ctx.fillStyle = '#160304'
       ctx.fillRect(454 + top - depth, 239 + v, depth, 1)
-      if (v % 4 && depth > 4) {
-        ctx.fillStyle = '#ddd2ac'
+      if ((v + Math.floor((v + 18) / 7)) % 5 && depth > 4) {
+        ctx.fillStyle = '#b5a78a'
         ctx.fillRect(454 + top - depth + 1, 239 + v, Math.floor(depth / 2) - 1, 1)
         ctx.fillRect(454 + top - Math.floor(depth / 2) + 1, 239 + v, Math.floor(depth / 2) - 1, 1)
       }
+    }
+    if (!grin) {
+      dot(-20, 0, 1.4, 9, '#51342d')
+      dot(-13, -3, 1.5, 3, '#644039')
     }
     if (kind !== 'smile') {
       const noise = valueNoise(61)
@@ -229,6 +266,38 @@ export function characterTexture(source: CanvasImageSource, kind: Face): THREE.C
   const texture = toTexture(canvas)
   texture.flipY = false
   return texture
+}
+
+/** Original face used when the licensed character model is unavailable. */
+export function faceTexture(kind: Face): THREE.CanvasTexture {
+  const [canvas, ctx] = make(48, 64)
+  const noise = valueNoise(92)
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 48; x++) {
+    const edge = Math.hypot((x - 23.5) / 23, (y - 32) / 33)
+    if (edge > 1) continue
+    const n = noise(x / 5, y / 7)
+    ctx.fillStyle = `rgba(${Math.floor(158 + n * 22)},${Math.floor(109 + n * 18)},${Math.floor(90 + n * 12)},${Math.min(1, (1 - edge) * 8)})`
+    ctx.fillRect(x, y, 1, 1)
+  }
+  const grin = kind === 'smile' || kind === 'reflection'
+  for (const x of [10, 29]) {
+    ctx.fillStyle = kind === 'plain' ? '#65483b' : '#644044'
+    ctx.fillRect(x - 2, 21, 12, 9)
+    ctx.fillStyle = '#c6ae97'
+    ctx.fillRect(x, 23, 8, grin ? 4 : 2)
+    ctx.fillStyle = '#271916'
+    ctx.fillRect(x + 3, 23, 2, grin ? 4 : 2)
+  }
+  ctx.fillStyle = '#775044'
+  ctx.fillRect(23, 28, 3, 12)
+  ctx.fillStyle = '#452723'
+  ctx.fillRect(19, 40, 9, 2)
+  ctx.fillStyle = '#311b19'
+  ctx.beginPath()
+  ctx.moveTo(14, grin ? 43 : 47); ctx.lineTo(32, grin ? 42 : 46)
+  ctx.lineTo(27, grin ? 49 : 48); ctx.lineTo(19, grin ? 50 : 48); ctx.fill()
+  if (grin) { ctx.fillStyle = '#b9ac96'; ctx.fillRect(17, 44, 12, 2) }
+  return toTexture(canvas)
 }
 
 /** Text on a grubby label or screen, drawn small so it stays chunky. */

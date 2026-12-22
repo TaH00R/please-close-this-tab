@@ -56,8 +56,8 @@ export async function streetAct(game: Game, memory: Recall) {
   for (const [i, z] of [-3.4, -4.7].entries()) {
     const machine = game.model('Machine_Vending_Outdoor', [2.02, .1, z], -Math.PI / 2)
     vending.push(machine)
-    game.panel([1.655, 1.42, z], .9, .86, -Math.PI / 2, game.glow({ map: game.texture('T_Cans', 2, 2), color: i ? 0x9fb0b8 : 0xe8f2f4 }))
-    vendingLights.push(game.point([1.2, 1.4, z], i ? 0xa9c8e8 : 0xe6f1ff, 4, 5))
+    game.panel([1.655, 1.42, z], .9, .86, -Math.PI / 2, game.glow({ map: game.texture('T_Cans', 2, 2), color: i ? 0x82939b : 0xbac8c9 }))
+    vendingLights.push(game.point([1.2, 1.4, z], i ? 0x97abc4 : 0xd5d9d7, 2.5, 5))
   }
   game.solid(1.6, 2.3, -5.4, -2.7)
   game.model('Prop_Payphone', [2.38, 1.35, 1.1], -Math.PI / 2)
@@ -73,7 +73,9 @@ export async function streetAct(game: Game, memory: Recall) {
   const rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(points, 3)), new THREE.LineBasicMaterial({ color: 0x8b9bb4, transparent: true, opacity: .38 }))
   rain.frustumCulled = false
   game.scene.add(rain)
-  game.every(dt => {
+  const stopRain = game.every(dt => {
+    rain.visible = !game.calm
+    if (game.calm) return
     seeds.forEach((seed, i) => {
       seed[1] -= dt * 9
       if (seed[1] < 0) seed[1] += 5
@@ -132,6 +134,10 @@ export async function streetAct(game: Game, memory: Recall) {
   const wrong = game.audio.play('distort', { volume: .55, rate: .62, lowpass: 1500, offset: 2, loop: true })
   friend.root.rotation.y += Math.PI
   for (const layer of [nightSound, rainSound]) layer.stop(.1)
+  stopRain()
+  rain.visible = false
+  rain.geometry.dispose()
+  rain.material.dispose()
   game.scene.remove(rain)
   await game.say('It is so funny.', 2.2, 'friend')
   // The street goes out behind him, one light at a time.
@@ -139,12 +145,14 @@ export async function streetAct(game: Game, memory: Recall) {
   vendingLights[1].intensity = 0
   friend.face('smile')
   friend.pose('idle')
+  phoneLight.color.set(0x9caaaf)
+  phoneLight.intensity = .45
   await game.wait(.8)
   await game.say('Do not go home yet.', 2.2, 'friend')
   await game.turnTo([friend.root.position.x, 1.55, friend.root.position.z], .2)
   // Body away from you, face towards you. The view leans in without being asked.
-  for (const fov of [54, 42, 31]) { game.camera.fov = fov; game.camera.updateProjectionMatrix(); await game.wait(.2) }
-  for (let i = 1; i <= 7; i++) { friend.turnHead(i / 7 * Math.PI, i === 7 ? .3 : 0); game.audio.tick(); await game.wait(.14) }
+  for (const fov of game.calm ? [54] : [54, 42, 31]) { game.camera.fov = fov; game.camera.updateProjectionMatrix(); await game.wait(.2) }
+  for (let i = 1; i <= 7; i++) { friend.turnHead(i / 7 * Math.PI, i === 7 && !game.calm ? .22 : 0); game.audio.tick(); await game.wait(.14) }
   if (!game.calm) game.audio.play('scare_b', { volume: 1.2 })
   await game.wait(1.7)
   wrong.stop(.01)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { drawArt, seeded, type Corruption } from '../art'
-import { characterTexture, eyeTexture, fleshTexture, skinTexture, toTexture, type Face } from './textures'
-import type { Game, Vec3 } from './engine'
+import { characterTexture, eyeTexture, faceTexture, fleshTexture, skinTexture, toTexture, type Face } from './textures'
+import { psx, type Game, type Vec3 } from './engine'
 
 const shared = <T extends THREE.Texture>(texture: T) => { texture.userData.shared = true; return texture }
 const lazy = <T>(make: () => T) => { let value: T | undefined; return () => value ??= make() }
@@ -30,7 +30,7 @@ function eyeballGeometry(): THREE.BufferGeometry {
 }
 
 function rimGeometry(random: () => number): THREE.BufferGeometry {
-  const geometry = new THREE.TorusGeometry(1.12, .3, 5, 18)
+  const geometry = new THREE.TorusGeometry(1.06, .24, 5, 22)
   const position = geometry.attributes.position
   for (let i = 0; i < position.count; i++) {
     const swell = 1 + (random() - .5) * .22
@@ -42,7 +42,7 @@ function rimGeometry(random: () => number): THREE.BufferGeometry {
 
 export class Eye {
   readonly group = new THREE.Group()
-  readonly ball: THREE.Mesh
+  readonly ball = new THREE.Group()
   /** 0 is shut, 1 is staring. */
   open = .55
   locked = false
@@ -60,10 +60,34 @@ export class Eye {
     const random = this.random = seeded(seed * 7793 + 11)
     this.blinkAt = 1 + random() * 6
     const skin = game.lambert({ map: skinMap(), color: 0xb7a499 })
-    this.ball = game.mesh(eyeballGeometry(), game.lambert({ map: eyeMaps()[seed % 3], emissive: 0x2a2320 }), [0, 0, 0], this.group)
-    this.pupil = game.mesh(new THREE.CircleGeometry(.2, 12), game.glow({ color: 0x020202 }), [0, 0, 1.012], this.ball)
-    const wet = game.mesh(new THREE.PlaneGeometry(.12, .09), game.glow({ color: 0xcfd4cc }), [-.17, .2, 1.0], this.ball)
+    this.group.add(this.ball)
+    const small = radius < .13
+    const model = game.model(small ? 'low_poly_eyeball' : 'blue_eyeball_free', [0, 0, 0], 0, 1, this.ball)
+    if (model.children.length && small) {
+      model.rotation.x = Math.PI / 2
+      model.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return
+        const geometry = object.geometry.clone()
+        const position = geometry.attributes.position
+        const uv = new Float32Array(position.count * 2)
+        for (let i = 0; i < position.count; i++) {
+          const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+          const r = Math.min(1, Math.acos(THREE.MathUtils.clamp(y / Math.hypot(x, y, z), -1, 1)) / 1.75) * .5
+          const flat = Math.hypot(x, z) || 1
+          uv.set([.5 + x / flat * r, .5 - z / flat * r], i * 2)
+        }
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+        object.geometry = geometry
+        object.material = game.lambert({ map: eyeMaps()[seed % 3], color: 0xb7a99a, emissive: 0x18100e })
+      })
+    } else if (!model.children.length) {
+      game.mesh(eyeballGeometry(), game.lambert({ map: eyeMaps()[seed % 3], emissive: 0x2a2320 }), [0, 0, 0], this.ball)
+    }
+    const scanned = model.children.length > 0 && !small
+    this.pupil = game.mesh(new THREE.CircleGeometry(scanned ? .115 : .2, 16), game.glow({ color: 0x020202 }), [0, 0, scanned ? .715 : 1.012], this.ball)
+    const wet = game.mesh(new THREE.PlaneGeometry(.065, .045), game.glow({ color: 0xa8ada5, transparent: true, opacity: .6 }), [-.17, .2, .985], this.ball)
     wet.rotation.set(-.2, -.17, .2)
+    this.ball.traverse(object => { object.castShadow = false })
     const lid = new THREE.SphereGeometry(1.09, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2)
     this.upper = game.mesh(lid, skin, [0, 0, 0], this.group)
     this.lower = game.mesh(lid.clone().rotateX(Math.PI), skin, [0, 0, 0], this.group)
@@ -89,12 +113,12 @@ export class Eye {
     if (this.dead) { this.setLids(0); return }
     if (game.time >= this.next) {
       this.next = game.time + (this.locked ? .05 : .08 + this.random() * .55)
-      const drift = this.locked ? 0 : .5
+      const drift = this.locked || game.calm ? 0 : .5
       this.aim.copy(target)
       this.aim.x += (this.random() - .5) * drift
       this.aim.y += (this.random() - .5) * drift
       this.ball.lookAt(this.aim)
-      if (!this.locked) this.dilation = .8 + this.random() * .35
+      if (!this.locked && !game.calm) this.dilation = .8 + this.random() * .35
     }
     let goal = this.open
     if (!this.locked && game.time > this.blinkAt) {
@@ -145,22 +169,36 @@ export class Heart {
   beat = 0
   private readonly material: THREE.MeshLambertMaterial
   private fallen = 0
+  private retract = 0
+  private readonly ceiling: number
+  private readonly rise: number
 
   constructor(private readonly game: Game, at: Vec3, readonly period: number, private readonly phase: number, ceiling: number) {
     this.material = game.lambert({ map: heartMap(), emissive: 0x3a0808 })
     const vessel = game.lambert({ map: fleshMap(), color: 0xc98a80 })
     const vein = game.lambert({ map: fleshMap(), color: 0x8a4a4a })
-    game.mesh(heartGeometry().clone(), this.material, [0, 0, 0], this.body)
-    tube(game, [[.1, .8, 0], [.12, 1.35, .02], [-.2, 1.65, .05], [-.52, 1.4, 0], [-.55, 1.05, -.1]], .2, vessel, this.body)
-    tube(game, [[-.25, .75, .15], [-.3, 1.2, .3], [.1, 1.4, .42]], .15, vessel, this.body)
-    tube(game, [[.5, .55, 0], [.75, 1.05, 0], [.7, 1.5, -.1]], .12, vessel, this.body)
-    tube(game, [[.35, .7, .45], [.05, .25, .67], [-.12, -.35, .55], [-.3, -.85, .25]], .035, vein, this.body)
-    tube(game, [[.6, .2, .4], [.4, -.1, .55], [.1, -.4, .5]], .025, vein, this.body)
+    const anatomical = game.model('anatomical_heart_3d_model-2', [0, .12, 0], 0, 2.45, this.body)
+    if (anatomical.children.length) {
+      anatomical.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return
+        this.material.map = (object.material as THREE.MeshLambertMaterial).map
+        this.material.color.set(0xc8a19a)
+        object.material = this.material
+      })
+    } else {
+      game.mesh(heartGeometry().clone(), this.material, [0, 0, 0], this.body)
+      tube(game, [[.1, .8, 0], [.12, 1.35, .02], [-.2, 1.65, .05], [-.52, 1.4, 0], [-.55, 1.05, -.1]], .2, vessel, this.body)
+      tube(game, [[-.25, .75, .15], [-.3, 1.2, .3], [.1, 1.4, .42]], .15, vessel, this.body)
+      tube(game, [[.5, .55, 0], [.75, 1.05, 0], [.7, 1.5, -.1]], .12, vessel, this.body)
+      tube(game, [[.35, .7, .45], [.05, .25, .67], [-.12, -.35, .55], [-.3, -.85, .25]], .035, vein, this.body)
+      tube(game, [[.6, .2, .4], [.4, -.1, .55], [.1, -.4, .5]], .025, vein, this.body)
+    }
     this.body.scale.setScalar(.27)
     this.group.add(this.body)
     this.group.position.set(...at)
     game.scene.add(this.group)
-    const rise = ceiling - at[1]
+    this.ceiling = ceiling
+    const rise = this.rise = ceiling - at[1]
     for (let i = 0; i < 4; i++) {
       const a = i * 1.7 + phase
       this.veins.push(tube(game, [
@@ -171,6 +209,12 @@ export class Heart {
 
   update(dt: number) {
     if (this.dead) {
+      this.retract = Math.min(1, this.retract + dt * 3)
+      this.veins.forEach((vein, index) => {
+        const scale = 1 - this.retract * (.65 - index * .07)
+        vein.scale.y = scale
+        vein.position.y = this.ceiling - this.rise * scale
+      })
       if (this.group.position.y > .16) {
         this.fallen += dt * 9
         this.group.position.y = Math.max(.16, this.group.position.y - this.fallen * dt)
@@ -182,18 +226,43 @@ export class Heart {
     // A double thump, quantised so it lurches.
     const pulse = Math.max(Math.exp(-(((t - .5) / .09) ** 2)), .55 * Math.exp(-(((t - .7) / .07) ** 2)))
     this.beat = pulse
-    const step = Math.round(pulse * 5) / 5
+    const step = this.game.calm ? pulse * .35 : Math.round(pulse * 5) / 5
+    for (const vein of this.veins) { vein.scale.x = vein.scale.z = 1 + step * .13 }
     this.body.scale.set(.27 * (1 + step * .13), .27 * (1 - step * .05), .27 * (1 + step * .16))
     this.material.emissive.setRGB(.045 + step * .13, .004 + step * .02, .004 + step * .014)
   }
 
   sever() {
     this.dead = true
-    this.veins.forEach((vein, index) => { vein.scale.y = .45 + index * .1; vein.position.y = this.game.calm ? .4 : .55 })
     this.veins.forEach(vein => this.game.scene.attach(vein))
+    if (this.game.calm) this.retract = 1
     this.material.emissive.set(0)
     this.material.color.set(0x7a6660)
   }
+}
+
+/** Sparse falling droplets. One mesh, tied to the scene clock and reduced-effects setting. */
+export function bloodDrips(game: Game, sources: Vec3[], seed: number) {
+  const random = seeded(seed)
+  const drops = sources.map(at => ({ at, offset: random() * 2, period: .9 + random() * 1.9 }))
+  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.014, 0),
+    game.lambert({ color: 0x541a16, emissive: 0x100303 }), drops.length)
+  mesh.frustumCulled = false
+  game.scene.add(mesh)
+  const pose = new THREE.Object3D()
+  game.every(() => {
+    mesh.visible = !game.calm
+    if (game.calm) return
+    drops.forEach(({ at, offset, period }, i) => {
+      const t = (game.time + offset) % period
+      const distance = t * t * 2.8
+      pose.position.set(at[0], at[1] - distance, at[2])
+      pose.scale.set(.75, at[1] > distance ? 1.5 + t * 2 : 0, .75)
+      pose.updateMatrix()
+      mesh.setMatrixAt(i, pose.matrix)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+  })
 }
 
 // ---- Character --------------------------------------------------------------
@@ -203,9 +272,37 @@ export class Person {
   private readonly bones = new Map<string, THREE.Object3D>()
   private readonly materials: THREE.MeshLambertMaterial[] = []
   private readonly rest = new Map<string, THREE.Quaternion>()
+  private fallbackFace: THREE.Mesh | null = null
 
   constructor(private readonly game: Game, at: Vec3, yaw: number, face: Face, height = 1.72) {
     this.root = game.model('simple-character-psx', at, yaw, height / 2.05)
+    if (!this.root.children.length) {
+      const torso = game.lambert({ color: 0x555047, map: game.texture('T_Shirts') })
+      const jeans = game.lambert({ color: 0x24272b })
+      const skin = game.lambert({ map: skinMap(), color: 0xc6aaa0 })
+      game.box([0, 1.29, 0], [.42, .54, .23], torso, this.root)
+      for (const side of [-1, 1]) {
+        game.box([side * .11, .49, 0], [.18, .98, .2], jeans, this.root)
+        const arm = game.box([side * .29, 1.26, .03], [.15, .49, .15], torso, this.root)
+        arm.rotation.z = side * .12
+        const elbow = new THREE.Bone()
+        elbow.name = side < 0 ? 'forearmR' : 'forearmL'
+        elbow.position.set(side * .32, 1.05, .06)
+        this.root.add(elbow)
+        game.box([0, -.17, 0], [.12, .34, .12], skin, elbow)
+        const hand = new THREE.Bone()
+        hand.name = side < 0 ? 'handR' : 'handL'
+        hand.position.y = -.34
+        elbow.add(hand)
+      }
+      const head = new THREE.Group()
+      head.position.set(0, 1.76, 0)
+      this.root.add(head)
+      this.bones.set('spine005', head)
+      const skull = game.mesh(new THREE.SphereGeometry(.18, 8, 6), skin, [0, .08, 0], head)
+      skull.scale.set(.84, 1.22, .9)
+      this.fallbackFace = game.panel([0, .085, .167], .23, .28, 0, game.lambert({ map: faceTexture(face), transparent: true }), head)
+    }
     this.root.traverse(object => {
       if (object instanceof THREE.Bone) {
         this.bones.set(object.name, object)
@@ -213,9 +310,12 @@ export class Person {
       }
       if (object instanceof THREE.Mesh) {
         object.frustumCulled = false
-        object.material = (object.material as THREE.Material).clone()
-        game.lambert(object.material)
-        this.materials.push(object.material)
+        const materials = [object.material].flat().map(material => {
+          const clone = psx((material as THREE.MeshLambertMaterial).clone())
+          this.materials.push(clone)
+          return clone
+        })
+        object.material = Array.isArray(object.material) ? materials : materials[0]
       }
     })
     this.face(face)
@@ -225,10 +325,24 @@ export class Person {
   static original: CanvasImageSource | null = null
 
   face(kind: Face) {
+    if (this.fallbackFace) {
+      const material = this.fallbackFace.material as THREE.MeshLambertMaterial
+      material.map?.dispose()
+      material.map = faceTexture(kind)
+      return
+    }
     for (const material of this.materials) {
+      if (material.transparent && material.name === 'glass') {
+        material.opacity = kind === 'plain' ? .2 : .035
+        material.depthWrite = false
+        material.needsUpdate = true
+        continue
+      }
       if (!material.map || material.transparent) continue
       Person.original ??= material.map.image as CanvasImageSource
+      if (material.map.userData.faceVariant) material.map.dispose()
       material.map = characterTexture(Person.original, kind)
+      material.map.userData.faceVariant = true
       material.needsUpdate = true
     }
   }
@@ -261,6 +375,10 @@ export class Person {
       this.aim('forearmR', 'handR', -.02, -1, .22 + slump)
     }
     this.nod(kind === 'phone' ? .35 : slump)
+    if (kind === 'slump') {
+      const chest = this.bones.get('spine003') ?? this.bones.get('spine002')
+      chest?.rotateX(.07)
+    }
   }
 
   private turned = 0

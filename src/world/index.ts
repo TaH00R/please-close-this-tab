@@ -13,10 +13,10 @@ import { Eye } from './things'
 import './styles.css'
 
 const MODELS = {
-  eyes: ['Light_Bulb_Hanging_01', 'Room_Kotatsu_Table', 'NIGHTSTAND', 'Prop_CRT_SecurityMonitor'],
-  apartment: ['Bed_01', 'RADIO', 'BOOK', 'BOOK_B', 'BOOK_C', 'DESKLAMP', 'Rocking_Chair_01', 'RUG', 'POLTRONA', 'CRTTV', 'Wardrobe_01', 'Door_Barricaded_01', 'Prop_WallClock_3AM', 'CEILINGFAN', 'Lamp_Floor_01', 'simple-character-psx'],
+  eyes: ['blue_eyeball_free', 'low_poly_eyeball', 'anatomical_heart_3d_model-2', 'Light_Bulb_Hanging_01', 'Room_Kotatsu_Table', 'NIGHTSTAND', 'Prop_CRT_SecurityMonitor'],
+  apartment: ['Bed_01', 'RADIO', 'BOOK', 'BOOK_B', 'BOOK_C', 'DESKLAMP', 'Rocking_Chair_01', 'RUG', 'POLTRONA', 'CRTTV', 'Wardrobe_01', 'Door_Barricaded_01', 'WALLCLOCK', 'CEILINGFAN', 'Lamp_Floor_01', 'simple-character-psx'],
   street: ['Machine_Vending_Outdoor', 'Prop_Payphone', 'Prop_Platform_Bench'],
-  void: ['Room_CRT_TV_90s', 'WALLCLOCK', 'TVREMOTE', 'Doll_01'],
+  void: ['Room_CRT_TV_90s', 'TVREMOTE', 'Doll_01'],
 }
 const TEXTURES = {
   eyes: ['01_concrete_slime', '07_ceiling_tiles_stained', 'T_Concrete', 'T_BloodTrail', 'T_BloodPool', 'T_Handprints', '03_metal_blood_smear', 'T_MetalRust'],
@@ -24,13 +24,16 @@ const TEXTURES = {
   street: ['T_Asphalt', 'T_BlockWall', 'T_Plaster', 'T_Corrugated', 'T_BasementBlock', 'T_Shutter', 'T_Cans'],
 }
 const SOUNDS = {
-  eyes: ['amb_eyes', 'drips', 'buzz', 'distort', 'creak_floor_1', 'scare_a', 'scream', 'glass', 'riser', 'amb_hearts', 'heartbeat', 'squelch', 'stinger_low_boom', 'whisper_1', 'light_flicker', 'drip_1', 'door_locked', ...[1, 2, 3, 4].map(n => `footstep_concrete_${n}`)],
+  eyes: ['drone', 'amb_eyes', 'drips', 'buzz', 'distort', 'creak_floor_1', 'scare_a', 'scream', 'glass', 'riser', 'amb_hearts', 'heartbeat', 'squelch', 'stinger_low_boom', 'whisper_1', 'light_flicker', 'drip_1', 'door_locked', ...[1, 2, 3, 4].map(n => `footstep_concrete_${n}`)],
   apartment: ['amb_room', 'breathing', 'door_wood_slam', 'door_wood_open', 'creep_a', 'music_box', 'breath_scared', 'stinger_jump_1', 'crt_off', 'power_down', ...[1, 2, 3, 4].map(n => `footstep_wood_${n}`)],
   street: ['forest_night', 'wind', 'scare_b', 'death', 'amb_void'],
 }
 
 /** Called while the player is still on the desktop, so nothing pops in later. */
 export function preloadWorld(audio: GameAudio) {
+  if (__GAME_FILES__.includes('Gravewire-Regular.ttf') && 'FontFace' in window) {
+    document.fonts.add(new FontFace('Gravewire', 'url(/assets/Gravewire-Regular.ttf)'))
+  }
   audio.preload(SOUNDS.eyes)
   return preload(MODELS.eyes, TEXTURES.eyes)
 }
@@ -101,7 +104,7 @@ export function mountWorld(
     const follow = (event: PointerEvent) => {
       if (!preferences.reducedEffects) aim.set((event.clientX / innerWidth - .5) * 3.4, (.5 - event.clientY / innerHeight) * 2.2, 0)
     }
-    window.addEventListener('pointermove', follow)
+    game.element.addEventListener('pointermove', follow)
     game.every(() => eye.update(game, aim))
     game.element.classList.remove('behind')
     game.black(0)
@@ -121,7 +124,7 @@ export function mountWorld(
     lamp.intensity = 4
     eye.open = 1
     await game.wait(.35)
-    window.removeEventListener('pointermove', follow)
+    game.element.removeEventListener('pointermove', follow)
     game.black(1)
     cracks.remove()
     audio.scene(.01)

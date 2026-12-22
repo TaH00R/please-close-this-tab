@@ -4,9 +4,11 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import type { GameAudio } from '../audio'
 import type { DirectorClient } from '../ai/client'
 import type { Preferences, Session } from '../state'
+import { bloodTexture } from './textures'
 
 const LINES = 360
 const EYE_HEIGHT = 1.56
@@ -110,25 +112,51 @@ function nearest(texture: THREE.Texture | null) {
 
 function convert(source: THREE.Material): THREE.Material {
   const from = source as THREE.MeshStandardMaterial
+  // Bring high-resolution organic scans into the same texture budget as the room.
+  const image = from.map?.image as HTMLImageElement | ImageBitmap | undefined
+  if (from.map && image && Math.max(image.width, image.height) > 256) {
+    const canvas = document.createElement('canvas')
+    const scale = 256 / Math.max(image.width, image.height)
+    canvas.width = Math.round(image.width * scale)
+    canvas.height = Math.round(image.height * scale)
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+    from.map.image = canvas
+  }
   nearest(from.map)
   const glowing = from.emissive && from.emissive.getHex() !== 0
   return psx(new THREE.MeshLambertMaterial({
     name: from.name, map: from.map, color: from.color, side: from.side,
-    transparent: from.transparent, opacity: from.opacity, alphaTest: from.map && !from.transparent ? .5 : 0,
+    transparent: from.transparent, opacity: from.opacity, alphaTest: from.transparent ? .025 : from.alphaTest,
     vertexColors: from.vertexColors,
     ...(glowing ? { emissive: from.emissive, emissiveMap: from.emissiveMap ?? from.map, emissiveIntensity: .75 } : {}),
   }))
 }
 
+const alternateSurfaces: Record<string, string> = {
+  '01_concrete_slime': 'T_PaintGreenM',
+  '03_metal_blood_smear': 'T_MetalRust',
+  '04_floorboards_dark': 'T_Floorboards',
+  '06_wallpaper_yellow_mold': 'T_PaintGreenM',
+  '07_ceiling_tiles_stained': 'T_CeilingTile',
+}
+
 export function preload(modelNames: string[], textureNames: string[]): Promise<unknown> {
   return Promise.all([
     ...modelNames.map(name => {
+      if (!__GAME_FILES__.includes(`models/${name}.glb`)) return
       if (!models.has(name)) models.set(name, gltf.loadAsync(`${base}assets/models/${name}.glb`).then(result => {
         result.scene.traverse(object => {
           if (!(object instanceof THREE.Mesh)) return
           object.material = Array.isArray(object.material) ? object.material.map(convert) : convert(object.material)
           object.castShadow = object.receiveShadow = true
         })
+        if (name === 'WALLCLOCK') {
+          // The same stopped clock follows the player into the void.
+          const hour = result.scene.getObjectByName('WALLCLOCK_HAND_HOUR')
+          const minute = result.scene.getObjectByName('WALLCLOCK_HAND_MINUTE')
+          if (hour) hour.rotation.z = -(3 + 33 / 60) * Math.PI / 6
+          if (minute) minute.rotation.z = -33 * Math.PI / 30
+        }
         loadedModels.set(name, result.scene)
         return result.scene
       }))
@@ -136,10 +164,18 @@ export function preload(modelNames: string[], textureNames: string[]): Promise<u
       return models.get(name)!.catch(() => { models.delete(name) })
     }),
     ...textureNames.map(name => {
-      if (!images.has(name)) images.set(name, new THREE.TextureLoader().loadAsync(`${base}assets/textures/${name}.png`).then(texture => {
+      const file = __GAME_FILES__.includes(`textures/${name}.png`) ? name : alternateSurfaces[name]
+      if (!file) return
+      if (!images.has(name)) images.set(name, new THREE.TextureLoader().loadAsync(`${base}assets/textures/${file}.png`).then(texture => {
         texture.colorSpace = THREE.SRGBColorSpace
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping
         nearest(texture)
+        if (name === 'T_BloodTrail' || name === 'T_BloodPool') {
+          const masked = bloodTexture(name === 'T_BloodTrail' ? 22 : 44, name === 'T_BloodTrail', texture.image as CanvasImageSource)
+          texture.dispose()
+          loadedTextures.set(name, masked)
+          return masked
+        }
         loadedTextures.set(name, texture)
         return texture
       }))
@@ -334,6 +370,7 @@ export class Game {
   private pause(on: boolean) {
     if (this.ended) return
     this.paused = on
+    this.audio.setPaused(on)
     this.keys.clear()
     this.query('.world-pause').hidden = !on
     for (const input of this.element.querySelectorAll<HTMLInputElement>('[data-pref]')) input.checked = this.preferences[input.dataset.pref as keyof Preferences]
@@ -393,11 +430,16 @@ export class Game {
     for (const model of loadedModels.values()) model.traverse(object => {
       if (object instanceof THREE.Mesh) {
         keep.add(object.geometry)
-        for (const material of [object.material].flat()) keep.add(material)
+        for (const material of [object.material].flat()) {
+          keep.add(material)
+          const map = (material as THREE.MeshLambertMaterial).map
+          if (map) shared.add(map)
+        }
       }
     })
     this.scene.traverse(object => {
       if (object instanceof THREE.Light && 'shadow' in object) (object as THREE.SpotLight).shadow?.dispose()
+      if (object instanceof Reflector || object instanceof THREE.InstancedMesh) object.dispose()
       if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments || object instanceof THREE.Sprite)) return
       if (!keep.has(object.geometry)) object.geometry.dispose()
       for (const material of [object.material].flat() as THREE.Material[]) {
@@ -410,7 +452,11 @@ export class Game {
   }
 
   texture(name: string, repeatX = 1, repeatY = 1): THREE.Texture | null {
-    const source = loadedTextures.get(name)
+    let source = loadedTextures.get(name)
+    if (!source && (name === 'T_BloodPool' || name === 'T_BloodTrail')) {
+      source = bloodTexture(name === 'T_BloodTrail' ? 22 : 44, name === 'T_BloodTrail')
+      loadedTextures.set(name, source)
+    }
     if (!source) return null
     if (repeatX === 1 && repeatY === 1) return source
     const texture = source.clone()
@@ -428,6 +474,20 @@ export class Game {
     const source = loadedModels.get(name)
     const group = new THREE.Group()
     if (source) group.add(cloneSkinned(source))
+    else {
+      const wood = 0x514438
+      const furniture: Record<string, [Vec3, Vec3, number][]> = {
+        Room_Kotatsu_Table: [[[0, .43, 0], [1.5, .1, 1.3], wood], ...[-.6, .6].flatMap(x => [-.5, .5].map(z => [[x, .2, z], [.12, .4, .12], wood] as [Vec3, Vec3, number]))],
+        Bed_01: [[[0, .25, 0], [.98, .5, 1.98], wood], [[0, .5, 0], [.94, .19, 1.92], 0x797064], [[0, .65, -.94], [.98, .7, .1], wood]],
+        NIGHTSTAND: [[[0, .28, 0], [.52, .56, .4], wood]],
+        Wardrobe_01: [[[0, .98, 0], [1.05, 1.96, .59], wood]],
+        Door_Barricaded_01: [[[0, 1.03, 0], [1.08, 2.06, .1], wood]],
+        Prop_CRT_SecurityMonitor: [[[0, .28, 0], [.4, .49, .4], 0x4d4a42]],
+        CRTTV: [[[0, .28, 0], [.8, .54, .6], 0x48433e]],
+        Rocking_Chair_01: [[[0, .42, 0], [.42, .1, .48], wood], [[0, .76, -.2], [.42, .65, .08], wood], [[0, .19, 0], [.32, .38, .35], wood]],
+      }
+      for (const [position, size, color] of furniture[name] ?? []) this.box(position, size, this.lambert({ color }), group)
+    }
     group.position.set(...at)
     group.rotation.y = yaw
     group.scale.setScalar(scale)
@@ -457,6 +517,7 @@ export class Game {
 
   decal(at: Vec3, width: number, height: number, facing: number | 'floor', map: THREE.Texture | null, opacity = 1) {
     const mesh = this.panel(at, width, height, 0, psx(new THREE.MeshLambertMaterial({ map, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })))
+    mesh.visible = Boolean(map)
     if (facing === 'floor') mesh.rotation.set(-Math.PI / 2, 0, at[0] * 3)
     else mesh.rotation.y = facing
     return mesh
@@ -808,8 +869,8 @@ export class Game {
     this.camera.position.copy(this.position)
     this.camera.position.y += bob
     this.camera.rotation.set(
-      this.pitch + Math.sin(this.time * .9) * .004 + Math.sin(this.time * .63) * drift * .02,
-      this.yaw + Math.sin(this.time * .7) * .003 + Math.sin(this.time * .47) * drift * .025,
+      this.pitch + (this.calm ? 0 : Math.sin(this.time * .9) * .004) + Math.sin(this.time * .63) * drift * .02,
+      this.yaw + (this.calm ? 0 : Math.sin(this.time * .7) * .003) + Math.sin(this.time * .47) * drift * .025,
       this.roll + Math.sin(this.time * .52) * drift * .03, 'YXZ')
     for (const update of [...this.updates]) update(dt)
     this.camera.updateMatrixWorld()
@@ -842,6 +903,7 @@ export class Game {
     if (this.ended) return
     this.releasePointer()
     this.ended = true
+    this.audio.setPaused(false)
     cancelAnimationFrame(this.frame)
     this.controller.abort()
     this.waits.clear()

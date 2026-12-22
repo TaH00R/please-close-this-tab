@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { assets, posts } from '../assets'
+import { assets, posts } from '../assets.js'
 
 export const contentIds = [
   ...posts.map(post => post.id), ...assets.memes.map(item => item.id),

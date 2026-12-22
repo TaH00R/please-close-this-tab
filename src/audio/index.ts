@@ -1,6 +1,6 @@
 import type { Phase } from '../state'
 
-// Synthesized desktop effects, plus the licensed samples listed in ASSETS.md.
+// Synthesized desktop effects, plus the licensed samples listed in credits.txt.
 type Bus = { gain: GainNode; sources: Set<AudioScheduledSourceNode>; retired: boolean }
 type ToneOptions = { delay?: number; end?: number; type?: OscillatorType; pan?: number; lowpass?: number }
 type NoiseOptions = { delay?: number; type?: BiquadFilterType; pan?: number; attack?: number }
@@ -32,6 +32,7 @@ export class GameAudio {
   private roomLayers: { gain: GainNode; volume: number }[] = []
   private clip: { id: string; pause: () => void; bus: Bus | null } | null = null
   private muted: boolean
+  private paused = false
   private lastStep = -1
   private readonly samples = new Map<string, Promise<AudioBuffer | null>>()
   private readonly files = new Map<string, Promise<ArrayBuffer | null>>()
@@ -47,7 +48,7 @@ export class GameAudio {
         const context = new AudioContext()
         this.context = context
         this.master = context.createGain()
-        this.master.gain.value = this.muted || document.hidden ? 0 : .27
+        this.master.gain.value = this.muted || this.paused || document.hidden ? 0 : .27
         const limiter = context.createDynamicsCompressor()
         limiter.threshold.value = -20
         limiter.knee.value = 8
@@ -75,9 +76,14 @@ export class GameAudio {
     this.updateMaster()
   }
 
+  setPaused(paused: boolean) {
+    this.paused = paused
+    this.updateMaster()
+  }
+
   private updateMaster() {
     if (!this.context || !this.master) return
-    this.master.gain.setTargetAtTime(this.muted || document.hidden ? 0 : .27, this.context.currentTime, .015)
+    this.master.gain.setTargetAtTime(this.muted || this.paused || document.hidden ? 0 : .27, this.context.currentTime, .015)
   }
 
   private createBus(fade = 0): Bus | null {
@@ -248,6 +254,7 @@ export class GameAudio {
   }
 
   private file(name: string) {
+    if (!__GAME_FILES__.includes(`audio/${name}.mp3`)) return Promise.resolve(null)
     let file = this.files.get(name)
     if (!file) {
       file = fetch(`${import.meta.env.BASE_URL}assets/audio/${name}.mp3`)
@@ -258,21 +265,51 @@ export class GameAudio {
   }
 
   private sample(name: string) {
+    if (name.startsWith('amb_') && !__GAME_FILES__.includes(`audio/${name}.mp3`)) name = 'drone'
     let sample = this.samples.get(name)
     if (!sample) {
-      sample = this.file(name).then(data => data && this.context ? this.context.decodeAudioData(data.slice(0)) : null).catch(() => null)
+      sample = this.file(name).then(data => data && this.context ? this.context.decodeAudioData(data.slice(0)) : null)
+        .catch(() => null).then(buffer => buffer ?? this.fallbackSample(name))
       this.samples.set(name, sample)
     }
     return sample
   }
 
-  /** Plays a recorded sample on the current scene's bus. Missing files are silent. */
+  /** A quiet procedural substitute on the same bus if a recording is unavailable. */
+  private fallbackSample(name: string): AudioBuffer | null {
+    const context = this.context
+    if (!context || !this.noiseBuffer) return null
+    const ambient = /^(amb_|wind|forest|buzz|drone|drips|breathing|distort)/.test(name)
+    const heart = name === 'heartbeat'
+    const duration = ambient ? 2 : heart ? 1.6 : .45
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * duration), context.sampleRate)
+    const output = buffer.getChannelData(0)
+    const noise = this.noiseBuffer.getChannelData(0)
+    let low = 0
+    for (let i = 0; i < output.length; i++) {
+      const t = i / context.sampleRate
+      low += (noise[i % noise.length] - low) * .035
+      if (heart) {
+        const pulse = Math.exp(-(((t - .22) * 15) ** 2)) + .4 * Math.exp(-(((t - .44) * 19) ** 2))
+        output[i] = Math.sin(t * 58 * Math.PI * 2) * pulse * .25
+      } else if (ambient) {
+        const edge = Math.sin(Math.PI * t / duration) ** 2
+        output[i] = (low * .32 + Math.sin(t * 48 * Math.PI * 2) * .018) * edge
+      } else {
+        const decay = Math.min(1, t * 100) * Math.exp(-t * 11)
+        output[i] = (low * .75 + noise[i % noise.length] * .09) * decay
+      }
+    }
+    return buffer
+  }
+
+  /** Plays a recorded sample on the current scene's bus. */
   play(name: string, options: SampleOptions = {}): Voice {
     const context = this.context
     const bus = this.phaseBus
     if (!context || !bus) return { stop() {}, volume() {} }
     const gain = context.createGain()
-    const volume = options.volume ?? 1
+    let volume = options.volume ?? 1
     const asked = context.currentTime
     let source: AudioBufferSourceNode | null = null
     let stopped = false
@@ -307,7 +344,7 @@ export class GameAudio {
         gain.gain.setValueAtTime(0, at)
         gain.gain.linearRampToValueAtTime(volume, at + options.fade)
       }
-      source.start(at, options.offset ?? 0)
+      source.start(at, (options.offset ?? 0) % buffer.duration)
       if (options.duration) source.stop(at + options.duration)
     })
     return {
@@ -321,6 +358,8 @@ export class GameAudio {
         try { source?.stop(now + fade) } catch { /* Not started or already stopped. */ }
       },
       volume: (value, fade = .3) => {
+        if (stopped || bus.retired) return
+        volume = value
         const now = context.currentTime
         gain.gain.cancelScheduledValues(now)
         gain.gain.setValueAtTime(gain.gain.value, now)

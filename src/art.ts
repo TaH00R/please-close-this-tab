@@ -184,6 +184,7 @@ const palette: Record<string, string> = {
   g: '#8d94a5', r: '#c9372c', p: '#c65a92', n: '#5fa04b', d: '#4b5266',
 }
 const iconRows: Record<string, string> = {
+  bin: '................|.....kkkkkk.....|....kwwwwwwk....|..kkkkkkkkkkkk..|.kwwwwwwwwwwlgk.|.kkkkkkkkkkkkkk.|..kwwllwwwllgk..|..kwglwwnwlggk..|..kwglwnnnlggk..|..kwglnwwnlggk..|..kwgnnwwnnggk..|..kwglnnnnlggk..|...kwllwwllgk...|...kggggggggk...|....kkkkkkkk....|................',
   folder: '................|................|.ooooo..........|oyyyyyo.........|oyyyyyyooooooo..|oyyyyyyyyyyyyo..|owwwwwwwwwwwwwo.|oyyyyyyyyyyyyyo.|oyyyyyyyyyyyyyo.|oyyyyyyyyyyyyyo.|oyyyyyyyyyyyyyo.|oyyyyyyyyyyyyyo.|oyyyyyyyyyyyyyo.|.oooooooooooooo.|................|................',
   film: '................|kkkkkkkkkkkkkkkk|kwkwkwkwkwkwkwkk|kkkkkkkkkkkkkkkk|kllllllllllllllk|klllllwllllllllk|klllllwwlllllllk|klllllwwwllllllk|klllllwwwwlllllk|klllllwwwllllllk|kbbbbbwwbbbbbbbk|kbbbbbwbbbbbbbbk|kkkkkkkkkkkkkkkk|kwkwkwkwkwkwkwkk|kkkkkkkkkkkkkkkk|................',
   camera: '................|.pppppppppppppp.|pppppppppppppppp|pppppppppppwwppp|ppppwwwwwwppwwpp|pppwwppppwwppppp|ppwwppwwppwwpppp|ppwppwwwwppwpppp|ppwppwwwwppwoooo|oowwoowwoowwoooo|ooowwoooowwooooo|oooowwwwwwoooooo|oooooooooooooooo|oooooooooooooooo|.oooooooooooooo.|................',
