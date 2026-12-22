@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
-  actionTypes, allowedDialogue, allowedTargets, localResult, memoryIds, observedIds, postIds,
+  actionTypes, heartTemplates, allowedDialogue, allowedTargets, localResult, memoryIds, observedIds, postIds,
   preferenceScore, requestSchema, targets, themes, validateScenario,
   type DirectorRequest, type DirectorResult, type ProviderAttempt, type Scenario,
 } from '../src/ai/contract'
@@ -13,7 +13,8 @@ const SYSTEM = [
   'Never diagnose, shame, threaten the real player, invent observations, request private information, block progress or change required objectives.',
   'Choose dialogue exactly from allowedDialogue. memoryIds must be from allowedMemoryIds; assetId may only reference an observed post.',
   'Use only target pairs in allowedTargets. Hallucination requires assetId; offer_feed may omit it. Other actions omit assetId.',
-  'Choose up to two actions. Keep each reason a short factual game decision rationale, not reasoning steps. Respect reduced effects. Engine controls progress and cooldown.',
+  'Choose up to two actions. For the scenario slot also configure puzzles: order holds all five templates once each, putting templates that suit the observed behaviour first; sequence is a permutation of 0,1,2; vary switches and pulseMs from the obvious.',
+  ' Keep each reason a short factual game decision rationale, not reasoning steps. Respect reduced effects. Engine controls progress and cooldown.',
   'Return only the requested JSON object.',
 ].join(' ')
 
@@ -66,7 +67,7 @@ function providerSchema(request: DirectorRequest) {
   const memories = memoryIds(request)
   const observedPosts = observedIds(request).filter(id => postIds.includes(id))
   return {
-    type: 'object', additionalProperties: false, required: ['theme', 'memoryIds', 'dialogue', 'actions'],
+    type: 'object', additionalProperties: false, required: ['theme', 'memoryIds', 'dialogue', 'actions', ...(request.slot === 'scenario' ? ['puzzles'] : [])],
     properties: {
       theme: { type: 'string', enum: themes },
       memoryIds: { type: 'array', maxItems: Math.min(5, memories.length), items: memories.length ? { type: 'string', enum: memories } : { type: 'string' } },
@@ -82,6 +83,15 @@ function providerSchema(request: DirectorRequest) {
           reason: { type: 'string', maxLength: 100 },
         },
       } },
+      ...(request.slot === 'scenario' ? { puzzles: {
+        type: 'object', additionalProperties: false, required: ['order', 'sequence', 'switches', 'pulseMs'],
+        properties: {
+          order: { type: 'array', minItems: 5, maxItems: 5, items: { type: 'string', enum: heartTemplates } },
+          sequence: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'integer', minimum: 0, maximum: 2 } },
+          switches: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'boolean' } },
+          pulseMs: { type: 'integer', minimum: 1900, maximum: 3000 },
+        },
+      } } : {}),
     },
   }
 }

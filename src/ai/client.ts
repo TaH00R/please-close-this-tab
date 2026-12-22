@@ -1,8 +1,8 @@
 import { readMemoryHistory } from '../memory'
 import type { Preferences, Session } from '../state'
 import {
-  allowedDialogue, localResult, preferenceScore, resultSchema, slots, validateScenario,
-  type DirectorAction, type DirectorRequest, type DirectorResult, type GameSummary, type Slot,
+  allowedDialogue, localPuzzles, localResult, preferenceScore, resultSchema, slots, validateScenario,
+  type DirectorAction, type DirectorRequest, type DirectorResult, type GameSummary, type PuzzleConfig, type Slot,
 } from './contract'
 import { summarizeSession } from './telemetry'
 
@@ -40,6 +40,7 @@ export class DirectorClient {
   private readonly executions: Execution[] = []
   private previous: GameSummary[] | null = null
   private puzzle = 0
+  private puzzleNote = 'Not built yet.'
   private stopped = false
   private dialog: HTMLDialogElement | null = null
 
@@ -148,6 +149,28 @@ export class DirectorClient {
       }
     })()
   }
+
+  /** Read once when the heart room is built; a late response never changes a started puzzle. */
+  puzzles(): PuzzleConfig {
+    const record = this.requests.get('scenario')
+    const provided = record?.result?.scenario.puzzles
+    const config = provided ?? localPuzzles(this.id)
+    const source = provided && record?.state === 'validated' ? `${record.result!.provider}/${record.result!.model}` : 'local/deterministic-v1 (fallback)'
+    this.puzzleNote = `${source} · hearts ${config.order.join(' > ')} · cut order ${config.sequence.map(value => value + 1).join('-')} · switches ${config.switches.map(value => value ? 'on' : 'off').join('/')} · pulse ${config.pulseMs}ms`
+    this.renderInspector()
+    return config
+  }
+
+  /** The content the player actually returned to most, across this run and remembered ones. */
+  favourites(): string[] {
+    const request = this.input('scenario')
+    const weight = new Map<string, number>()
+    request.previous.forEach(summary => summary.content.forEach(item => weight.set(item.id, (weight.get(item.id) ?? 0) + preferenceScore(item) * .25)))
+    request.summary.content.forEach(item => weight.set(item.id, (weight.get(item.id) ?? 0) + preferenceScore(item)))
+    return [...weight].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id)
+  }
+
+  get remembered() { return (this.previous ??= readMemoryHistory()).length }
 
   choose(puzzle: number, index: number, stuck: boolean): EncounterDecision {
     const slot = slots[puzzle]
@@ -260,6 +283,7 @@ export class DirectorClient {
       }
       section(slot, lines)
     }
+    section('Heart puzzles built by the engine', [this.puzzleNote])
     section('Room executions', this.executions.length ? this.executions.map(entry =>
       `${entry.status.toUpperCase()} · ${entry.slot} #${entry.index + 1} · ${entry.source.provider}/${entry.source.model} · ${entry.source.latencyMs}ms · ${entry.source.scenario.theme} · ${entry.action.type} → ${entry.action.target}${entry.action.assetId ? ` (${entry.action.assetId})` : ''} · ${entry.action.durationMs}ms · intensity ${entry.action.intensity} · ${entry.action.reason} · ${entry.detail}`) : ['No encounters executed yet.'])
   }

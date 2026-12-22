@@ -1,0 +1,76 @@
+@font-face { font-family: Gravewire; src: url('/assets/Gravewire-Regular.ttf'); font-display: swap; }
+.pixel-art, .pixel-icon { image-rendering: pixelated; display: block; }
+.placeholder-art .pixel-art { width: 100%; height: 100%; object-fit: cover; }
+.placeholder-art { aspect-ratio: 4 / 3; }
+.icon-art .pixel-icon { width: 34px; height: 34px; }
+.pixel-icon { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; }
+.file-tile .pixel-icon { width: 40px; height: 40px; }
+.entry-icon .pixel-icon { width: 48px; height: 48px; }
+.desktop.frozen { filter: saturate(.55) contrast(1.08); cursor: wait; }
+.desktop.frozen * { pointer-events: none; }
+.cracks { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6000; pointer-events: none; image-rendering: pixelated; opacity: 1; mix-blend-mode: normal; }
+.cracks.dim { opacity: .5; }
+
+.world { position: absolute; inset: 0; z-index: 5000; background: #000; color: #e4dcc6; overflow: hidden; font: 15px/1.45 "Courier New", Courier, monospace; user-select: none; }
+.world.behind .world-view, .world.behind { background: transparent; }
+.world.behind .world-view canvas { visibility: hidden; }
+.world.behind .world-dot { display: none; }
+.world-view, .world-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; outline: none; touch-action: none; }
+.world button { font: inherit; color: #e4dcc6; background: #0c0d0be0; border: 1px solid #6d6552; border-radius: 0; padding: 8px 14px; }
+.world button:hover:not(:disabled), .world button:focus-visible { background: #3a3428; border-color: #cdbf9c; outline: none; }
+.world kbd { font: bold 13px "Courier New", monospace; background: #d6caaa; color: #14130f; padding: 1px 7px; margin-right: 9px; }
+.world-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #e4dcc6a0; }
+.world-dot.ready { width: 10px; height: 10px; margin: -5px; background: transparent; border: 2px solid #f0e6c8; }
+.world-prompt { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); white-space: nowrap; }
+.world-task { position: absolute; left: 26px; top: 22px; max-width: min(330px, 60vw); text-shadow: 1px 1px #000, 0 0 5px #000; }
+.world-task strong { display: block; font-size: 17px; color: #f0e7cd; }
+.world-task p { margin: 3px 0 0; font-size: 13px; color: #b9b09a; }
+.world-carry { position: absolute; right: 26px; bottom: 20px; margin: 0; font-size: 13px; color: #cfc4a6; text-shadow: 1px 1px #000; }
+.world-say { position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); width: max-content; max-width: min(720px, 90vw); margin: 0; padding: 7px 15px; background: #000000b8; text-align: center; font-size: 18px; z-index: 6; }
+.world-say[data-voice="eye"] { color: #d58d7c; }
+.world-say[data-voice="friend"] { color: #b9cde0; }
+.world-say[data-voice="note"] { color: #cfc39a; font-size: 15px; }
+.world-choice { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); width: min(560px, 92vw); background: #080706ee; border: 1px solid #5d3a34; padding: 20px 22px; display: grid; gap: 9px; z-index: 8; }
+.world-choice p { margin: 0 0 8px; font-size: 18px; color: #d58d7c; }
+.world-choice button { text-align: left; }
+.world-title { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; white-space: pre-line; padding: 0 7vw; font-size: clamp(21px, 2.7vw, 36px); line-height: 1.5; text-shadow: 2px 2px #000, 0 0 14px #000; pointer-events: none; z-index: 5; }
+.world-title.fact { color: #cfae8a; }
+.world-title.status { color: #8fb09a; font-size: clamp(16px, 1.8vw, 24px); }
+.world-title.credit { font-size: clamp(16px, 1.7vw, 23px); }
+.world-title.credit::first-line { font-family: Gravewire, "Courier New", monospace; font-size: 1.7em; }
+.world-flash { position: absolute; inset: 0; background-size: 100% 100%; image-rendering: pixelated; pointer-events: none; z-index: 4; }
+.world-skip { position: absolute; right: 22px; bottom: 20px; z-index: 6500; }
+.world-start, .world-pause { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 13px; text-align: center; background: #000; }
+.world-start { cursor: pointer; }
+.world-start p { font-size: 22px; margin: 0; animation: wake 2.4s steps(4) infinite alternate; }
+.world-start::after { content: "click · headphones recommended"; color: #8a816d; font-size: 13px; }
+@keyframes wake { from { opacity: .35; } to { opacity: 1; } }
+.world-pause { background: #050504e0; }
+.world-pause h2 { font: 40px Gravewire, "Courier New", monospace; margin: 0; }
+.world-pause p { color: #a59c86; font-size: 13px; }
+.world:has(.world-panel:not([hidden])) .world-say { visibility: hidden; }
+.world-panel { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: #00000078; }
+.feed-lure { width: min(330px, 84vw); background: #0d0d0e; color: #eee; border: 9px solid #17181b; padding: 0 0 14px; font: 13px Tahoma, Arial, sans-serif; }
+.feed-lure header { padding: 9px 12px; font-weight: bold; }
+.feed-lure img { width: 100%; }
+.feed-lure p { margin: 10px 12px; }
+.feed-lure button { margin-left: 12px; }
+.feed-lure.in-hand { transform: rotate(-3deg) translateY(4%); box-shadow: 0 0 70px #9db8d866; }
+.crt-app { width: min(600px, 94vw); background: #16140f; border: 14px solid #2c2a24; border-radius: 12px; padding: 16px 18px; color: #efdcae; font-size: 14px; box-shadow: inset 0 0 40px #000, 0 0 70px #c98d4a44; background-image: repeating-linear-gradient(0deg, #ffffff07 0 1px, transparent 1px 3px); }
+.crt-app header { border-bottom: 1px solid #6f5b36; padding-bottom: 9px; margin-bottom: 13px; }
+.crt-app header small { color: #a08b62; }
+.crt-body { display: flex; gap: 16px; align-items: center; }
+.crt-body img { width: 150px; }
+.crt-rows { flex: 1; }
+.crt-rows label { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.world .crt-rows button { min-width: 62px; color: #bfe09a; }
+.world .crt-rows button:disabled { color: #92564c; border-color: #4b2e28; }
+.crt-voice { min-height: 4.4em; margin: 15px 0 10px; font-size: 16px; color: #eaa985; }
+.world .crt-delete { width: 100%; }
+.world .crt-delete:disabled { opacity: .4; }
+.crt-progress { height: 18px; border: 1px solid #8d7443; padding: 2px; }
+.crt-progress i { display: block; height: 100%; width: 0; background: #d39a53; }
+@media (max-width: 560px) { .crt-body img { display: none; } .world-say { font-size: 15px; } }
+/* Returned desktop */
+.returned-note { white-space: pre-line; }
+.returned .entry-dialog::backdrop { background: #00000066; }

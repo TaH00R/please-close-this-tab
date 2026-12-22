@@ -1,4 +1,6 @@
-// Original, offline placeholder assets. CSS art remains available without fetching files.
+import { artUrl } from './art'
+
+// Fictional content registry. The pictures are drawn in art.ts, in the browser only.
 export const assets = {
   wallpaper: { id: 'wallpaper', className: 'wallpaper' },
   room: { id: 'room', className: 'art-room', label: 'A messy bedroom with an unmade bed and scattered clothes' },
@@ -20,6 +22,6 @@ export const posts = [
   { id: 'post-room', author: 'room.check', initials: 'RC', color: '#8b665f', image: { ...assets.room, caption: 'cleaning tomorrow. definitely tomorrow.' }, likes: 34 },
 ] as const
 
-export function artMarkup(asset: { className: string; label: string }): string {
-  return `<div class="placeholder-art ${asset.className}" role="img" aria-label="${asset.label}"><span></span><i></i><b></b></div>`
+export function artMarkup(asset: { id: string; label: string }): string {
+  return `<div class="placeholder-art"><img class="pixel-art" src="${artUrl(asset.id)}" alt="${asset.label}"></div>`
 }

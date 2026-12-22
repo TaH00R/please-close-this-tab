@@ -54,6 +54,39 @@ const safeText = (max: number) => z.string().min(1).max(max).refine(
   value => !/[<>\x00-\x1f]|https?:\/\/|www\./i.test(value), 'Plain game text required',
 )
 
+export const heartTemplates = ['match', 'sequence', 'timing', 'logic', 'refusal'] as const
+export type HeartTemplate = typeof heartTemplates[number]
+// The model picks the parameters; the engine writes the clue from them, so a
+// clue can never contradict its own puzzle.
+export const puzzlesSchema = z.strictObject({
+  order: z.array(z.enum(heartTemplates)).length(5),
+  sequence: z.array(z.number().int().min(0).max(2)).length(3),
+  switches: z.array(z.boolean()).length(3),
+  pulseMs: z.number().int().min(1900).max(3000),
+}).refine(value => new Set(value.order).size === 5 && new Set(value.sequence).size === 3, 'Puzzles must be distinct and solvable')
+export type PuzzleConfig = z.infer<typeof puzzlesSchema>
+
+/** Deterministic per session, so a run without a provider still varies between visits. */
+export function localPuzzles(sessionId: string): PuzzleConfig {
+  let state = 2166136261
+  for (const char of sessionId) state = Math.imul(state ^ char.charCodeAt(0), 16777619) >>> 0
+  const next = () => {
+    state = Math.imul(state ^ state >>> 15, 0x2c1b3c6d) + 0x9e3779b9 >>> 0
+    return (state ^ state >>> 13) >>> 0
+  }
+  const shuffle = <T>(items: T[]) => {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = next() % (i + 1)
+      ;[items[i], items[j]] = [items[j], items[i]]
+    }
+    return items
+  }
+  return {
+    order: shuffle([...heartTemplates]), sequence: shuffle([0, 1, 2]),
+    switches: [next() % 2 === 0, next() % 2 === 0, next() % 2 === 0], pulseMs: 2100 + next() % 700,
+  }
+}
+
 export const actionSchema = z.strictObject({
   type: z.enum(actionTypes),
   target: z.enum(targets),
@@ -67,6 +100,7 @@ export const scenarioSchema = z.strictObject({
   memoryIds: z.array(z.string().min(1).max(40)).max(5),
   dialogue: safeText(180),
   actions: z.array(actionSchema).max(2),
+  puzzles: puzzlesSchema.optional(),
 })
 export type DirectorAction = z.infer<typeof actionSchema>
 export type Scenario = z.infer<typeof scenarioSchema>
@@ -132,6 +166,8 @@ export function allowedDialogue(request: DirectorRequest): string[] {
   if (request.summary.content.some(item => item.id === 'tomorrow')) lines.push('Tomorrow was written down on the desktop. Today is here.')
   if (request.summary.content.some(item => item.id === 'assignment')) lines.push('The assignment draft is waiting on the desktop.')
   if (request.summary.content.some(item => item.id === 'room')) lines.push('The picture of the room was there all along.')
+  if (request.summary.content.some(item => item.revisits > 0)) lines.push('Something was opened twice. That was noticed.')
+  if (request.summary.counts.offersRejected > 0) lines.push('The last offer was refused. There is always another offer.')
   if (request.previous.length > 0) lines.push('The room has been left before. It remembers a finished session.')
   return lines
 }
@@ -140,6 +176,7 @@ export function validateScenario(value: unknown, request: DirectorRequest): Scen
   const parsed = scenarioSchema.safeParse(value)
   if (!parsed.success) return null
   const scenario = parsed.data
+  if (request.slot === 'scenario' && !scenario.puzzles) return null
   const allowedMemory = new Set(memoryIds(request))
   const observed = new Set(observedIds(request))
   if (!allowedDialogue(request).includes(scenario.dialogue) ||
@@ -167,7 +204,10 @@ export function fallbackScenario(request: DirectorRequest): Scenario {
     reason: post ? 'Offer a previously observed fictional post.' : 'Offer the local fictional feed.',
     ...(post ? { assetId: post } : {}),
   }
-  return { theme, memoryIds: selected, dialogue, actions: [action, { ...action }] }
+  return {
+    theme, memoryIds: selected, dialogue, actions: [action, { ...action }],
+    ...(request.slot === 'scenario' ? { puzzles: localPuzzles(request.sessionId) } : {}),
+  }
 }
 
 export function localResult(request: DirectorRequest, latencyMs = 0, attempts: ProviderAttempt[] = []): DirectorResult {
