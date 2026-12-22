@@ -1,6 +1,7 @@
 import { artMarkup, assets } from '../assets'
 import type { BedroomScene } from '../room/scene'
-import type { Preferences } from '../state'
+import { savePreferences, type Preferences } from '../state'
+import type { GameAudio } from '../audio'
 
 const FRACTURE_MS = 6200
 const REVEAL_MS = 18000
@@ -40,6 +41,7 @@ export function mountReveal(
   preferences: Preferences,
   scene: BedroomScene | null,
   onRoom: () => void,
+  audio: GameAudio,
 ): () => void {
   const controller = new AbortController()
   const { signal } = controller
@@ -62,6 +64,7 @@ export function mountReveal(
       <div class="cinema-fallback" hidden>${artMarkup(assets.room)}<div class="phone-silhouette"><span></span><i></i></div></div>
       <p class="cinema-dialogue">Another minute. Another night.</p>
     </section>
+    <button type="button" class="cinema-mute" aria-pressed="${preferences.muted}">${preferences.muted ? 'Muted' : 'Mute sounds'}</button>
     <button type="button" class="cinema-skip">Skip to room →</button>`
   root.append(overlay)
   const cracks = overlay.querySelector<HTMLCanvasElement>('.cracks')!
@@ -85,7 +88,16 @@ export function mountReveal(
     onRoom()
   }
 
-  overlay.querySelector('button')!.addEventListener('click', finish, { signal })
+  overlay.querySelector('.cinema-skip')!.addEventListener('click', finish, { signal })
+  const mute = overlay.querySelector<HTMLButtonElement>('.cinema-mute')!
+  mute.addEventListener('click', () => {
+    preferences.muted = !preferences.muted
+    if (!preferences.muted) audio.unlock()
+    audio.setMuted(preferences.muted)
+    savePreferences(preferences)
+    mute.textContent = preferences.muted ? 'Muted' : 'Mute sounds'
+    mute.setAttribute('aria-pressed', String(preferences.muted))
+  }, { signal })
   overlay.addEventListener('pointermove', event => {
     if (preferences.reducedEffects) return
     const bounds = overlay.getBoundingClientRect()

@@ -1,9 +1,10 @@
 import { assets } from '../assets'
+import type { GameAudio } from '../audio'
 import type { Session } from '../state'
 
 type Clip = typeof assets.clips[number]
 
-export function createMediaPlayer(container: HTMLElement, clip: Clip, session: Session): () => void {
+export function createMediaPlayer(container: HTMLElement, clip: Clip, session: Session, audio: GameAudio): () => void {
   container.innerHTML = `
     <div class="media-player">
       <canvas width="480" height="270" aria-label="${clip.label}"></canvas>
@@ -84,6 +85,7 @@ export function createMediaPlayer(container: HTMLElement, clip: Clip, session: S
   function pause(record = true) {
     if (!playing) return
     playing = false
+    audio.stopClip(clip.id)
     cancelAnimationFrame(frame)
     play.textContent = '▶ Play'
     if (record) session.record({ type: 'media', id: clip.id, action: 'pause' })
@@ -109,6 +111,7 @@ export function createMediaPlayer(container: HTMLElement, clip: Clip, session: S
     }
     if (position >= clip.duration) position = 0
     playing = true
+    audio.playClip(clip.id, position, pause)
     previous = performance.now()
     play.textContent = '❚❚ Pause'
     session.record({ type: 'media', id: clip.id, action: 'play' })
@@ -116,6 +119,7 @@ export function createMediaPlayer(container: HTMLElement, clip: Clip, session: S
   })
   seek.addEventListener('input', () => {
     position = Number(seek.value)
+    if (playing) audio.playClip(clip.id, position, pause)
     draw()
   })
   seek.addEventListener('change', () => session.record({ type: 'media', id: clip.id, action: 'seek' }))

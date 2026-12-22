@@ -1,5 +1,6 @@
 import { mountDesktop } from './desktop'
 import { DirectorClient } from './ai/client'
+import { GameAudio } from './audio'
 import { mountReveal } from './cinematic/reveal'
 import { mountEnding } from './cinematic/ending'
 import { saveCompletion } from './memory'
@@ -11,6 +12,7 @@ import './room/styles.css'
 
 const root = document.querySelector<HTMLElement>('#app')!
 const preferences = loadPreferences()
+const audio = new GameAudio(preferences.muted)
 let session = new Session()
 let ai = new DirectorClient(session, preferences)
 let bedroom: BedroomScene | null = null
@@ -20,14 +22,16 @@ function reveal(reason: RevealReason): void {
   if (!session.enterReveal(reason)) return
   ai.reveal()
   unmount?.()
+  audio.enter('reveal')
   bedroom = createBedroom()
-  unmount = mountReveal(root, preferences, bedroom, enterRoom)
+  unmount = mountReveal(root, preferences, bedroom, enterRoom, audio)
 }
 
 function enterRoom(): void {
   if (!session.enterRoom()) return
   unmount?.()
-  unmount = mountRoom(root, session, preferences, bedroom, enterEnding, ai)
+  audio.enter('room')
+  unmount = mountRoom(root, session, preferences, bedroom, enterEnding, ai, audio)
 }
 
 function enterEnding(): void {
@@ -35,7 +39,8 @@ function enterEnding(): void {
   ai.finish()
   unmount?.()
   const saved = saveCompletion(session)
-  unmount = mountEnding(root, bedroom, saved, start, () => ai.openInspector(), () => ai.forgetHistory())
+  audio.enter('ending')
+  unmount = mountEnding(root, bedroom, saved, start, () => ai.openInspector(), () => ai.forgetHistory(), preferences, audio)
 }
 
 function start(): void {
@@ -45,7 +50,8 @@ function start(): void {
   bedroom = null
   session = new Session()
   ai = new DirectorClient(session, preferences)
-  unmount = mountDesktop(root, session, preferences, reveal, ai)
+  audio.enter('desktop')
+  unmount = mountDesktop(root, session, preferences, reveal, ai, audio)
 }
 
 start()

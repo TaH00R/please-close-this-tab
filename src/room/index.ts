@@ -1,5 +1,6 @@
 import { artMarkup, posts } from '../assets'
 import type { DirectorClient, EncounterDecision } from '../ai/client'
+import type { GameAudio } from '../audio'
 import { eyeTargets } from '../ai/contract'
 import { savePreferences, type Preferences, type Session } from '../state'
 import { EyeDirector, RoomProgress, systems, eyeAnchors, type Puzzle, type Target } from './puzzles'
@@ -20,8 +21,11 @@ export function mountRoom(
   scene: BedroomScene | null,
   onEnding: () => void,
   ai: DirectorClient,
+  audio: GameAudio,
 ): () => void {
   const progress = new RoomProgress(session)
+  const lastClip = [...session.events].reverse().find(event => event.type === 'media' && event.action === 'play')
+  const memoryClipId = lastClip?.type === 'media' ? lastClip.id : undefined
   const director = new EyeDirector()
   const controller = new AbortController()
   const { signal } = controller
@@ -117,6 +121,7 @@ export function mountRoom(
   }
 
   function refreshPreferences() {
+    audio.setMuted(preferences.muted)
     room.classList.toggle('reduced-effects', preferences.reducedEffects)
     root.querySelector('[data-effects]')!.textContent = preferences.reducedEffects ? 'Effects reduced' : 'Reduce effects'
     root.querySelector('[data-effects]')!.setAttribute('aria-pressed', String(preferences.reducedEffects))
@@ -193,6 +198,7 @@ export function mountRoom(
     room.style.setProperty('--restored', String(progress.progress))
     room.classList.toggle('room-restored', progress.puzzle === 3)
     scene?.updateProgress(progress)
+    audio.restore(progress.progress, progress.puzzle)
     renderTargets()
   }
 
@@ -238,6 +244,7 @@ export function mountRoom(
   }
 
   function showMonitor() {
+    audio.monitor()
     releasePointer()
     panel = 'settings'
     panelElement.hidden = false
@@ -295,6 +302,11 @@ export function mountRoom(
 
   function execute(decision: EncounterDecision) {
     const { action, dialogue } = decision
+    const anchor = action.type === 'relocate' ? eyeTargets.indexOf(action.target as typeof eyeTargets[number]) : director.anchor
+    if (action.type !== 'hint' && action.type !== 'retreat') {
+      audio.eye((eyeAnchors[anchor][0] - (scene?.player.x ?? 0)) / 4)
+    }
+    if (memoryClipId && (action.type === 'offer_feed' || action.type === 'hallucination')) audio.memoryClip(memoryClipId)
     if (action.type === 'offer_feed') {
       showOffer(decision)
       ai.executed(decision)
@@ -340,8 +352,10 @@ export function mountRoom(
   function act(id: string) {
     if (ended || panel || offeredStage !== null) return
     const puzzle = progress.puzzle
+    const carrying = progress.carrying
     const result = progress.interact(id)
     if (result === 'changed') {
+      audio.puzzle(puzzle === 0 ? 'heart' : carrying?.kind ?? 'pickup')
       if (progress.puzzle !== puzzle) dismissOffer(null)
       refreshProgress()
     } else if (result === 'monitor') {
@@ -476,6 +490,7 @@ export function mountRoom(
       refreshPreferences()
     } else if ('mute' in button.dataset) {
       preferences.muted = !preferences.muted
+      if (!preferences.muted) audio.unlock()
       savePreferences(preferences)
       refreshPreferences()
     } else if ('inspector' in button.dataset) {
@@ -486,11 +501,13 @@ export function mountRoom(
     else if ('closePanel' in button.dataset) closePanel()
     else if (button.dataset.disable && panel === 'settings') {
       if (progress.disable(button.dataset.disable)) {
+        audio.puzzle('system')
         refreshProgress()
         renderMonitor()
         panelElement.querySelector<HTMLButtonElement>('[data-disable]:not(:disabled), [data-uninstall]:not(:disabled)')?.focus()
       }
     } else if ('uninstall' in button.dataset && panel === 'settings' && progress.uninstall()) {
+      audio.puzzle('uninstall')
       closePanel()
       refreshProgress()
     }
@@ -512,8 +529,11 @@ export function mountRoom(
         const length = Math.max(1, Math.hypot(forward, strafe))
         yaw += (Number(keys.has('arrowleft')) - Number(keys.has('arrowright'))) * dt * 1.8
         pitch = Math.max(-1.25, Math.min(1.25, pitch + (Number(keys.has('arrowup')) - Number(keys.has('arrowdown'))) * dt * 1.4))
+        const previousX = scene.player.x
+        const previousZ = scene.player.z
         scene.move((strafe * Math.cos(yaw) - forward * Math.sin(yaw)) * dt * 2.35 / length,
           (-forward * Math.cos(yaw) - strafe * Math.sin(yaw)) * dt * 2.35 / length)
+        if (Math.hypot(scene.player.x - previousX, scene.player.z - previousZ) > .001) audio.step()
         scene.lookAt(yaw, pitch)
       }
       scene.updateEye(overrideAnchor ?? director.anchor, progress.puzzle !== 3 && !eyeRetreated)
@@ -525,8 +545,10 @@ export function mountRoom(
     mapEye.style.left = `${Math.max(2, Math.min(98, (eyePosition[0] + 4) / 8 * 100))}%`
     mapEye.style.top = `${Math.max(2, Math.min(98, (eyePosition[2] + 4.5) / 9 * 100))}%`
     if (active) idleTime += dt
+    const previousAnchor = director.anchor
     const encounter = director.advance(document.hidden ? 0 : dt, progress.puzzle, !simple && Boolean(scene?.lookingAtEye()), active && !effectActive)
     if (encounter) execute(ai.choose(progress.puzzle, encounter.index, idleTime >= 14))
+    else if (active && !effectActive && previousAnchor !== director.anchor && progress.puzzle !== 3) audio.eye((eyeAnchors[director.anchor][0] - (scene?.player.x ?? 0)) / 4)
     showHint()
     frame = requestAnimationFrame(animate)
   }

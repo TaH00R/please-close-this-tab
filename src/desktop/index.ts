@@ -1,5 +1,6 @@
 import { artMarkup, assets, posts } from '../assets'
 import type { DirectorClient } from '../ai/client'
+import type { GameAudio } from '../audio'
 import { readMemory, resetMemory } from '../memory'
 import { DESKTOP_DURATION, savePreferences, type Corruption, type Preferences, type RevealReason, type Session } from '../state'
 import { createMediaPlayer } from './media'
@@ -31,11 +32,11 @@ export function mountDesktop(
   preferences: Preferences,
   onReveal: (reason: RevealReason) => void,
   ai: DirectorClient,
+  audio: GameAudio,
 ): () => void {
   const controller = new AbortController()
   const { signal } = controller
   let timer = 0
-  let audio: AudioContext | undefined
   let recordVisiblePosts: (() => void) | undefined
 
   const memory = readMemory()
@@ -101,6 +102,7 @@ export function mountDesktop(
   const manager = new WindowManager(area, taskbar, session, signal)
 
   function renderPreferences() {
+    audio.setMuted(preferences.muted)
     desktop.classList.toggle('reduced-effects', preferences.reducedEffects)
     for (const input of root.querySelectorAll<HTMLInputElement>('[data-preference]')) {
       input.checked = preferences[input.dataset.preference as keyof Preferences]
@@ -123,23 +125,11 @@ export function mountDesktop(
     }
   }
 
-  function playNotification() {
-    if (preferences.muted || !audio || audio.state !== 'running') return
-    const oscillator = audio.createOscillator()
-    const gain = audio.createGain()
-    oscillator.frequency.value = 440
-    gain.gain.setValueAtTime(0.06, audio.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.22)
-    oscillator.connect(gain).connect(audio.destination)
-    oscillator.start()
-    oscillator.stop(audio.currentTime + 0.24)
-  }
-
   function applyCue(cue: Corruption) {
     desktop.classList.add(`corruption-${cue}`)
     if (cue === 'notification') {
       notification.hidden = false
-      playNotification()
+      audio.notification()
     } else if (cue === 'cursor') {
       eye.hidden = false
     }
@@ -285,7 +275,7 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
       id: clip.id, title: `${clip.file} — Media Player`, icon: '🎞️', width: 500, height: 365,
       build(body) {
         session.record({ type: 'file', id: clip.id })
-        return createMediaPlayer(body, clip, session)
+        return createMediaPlayer(body, clip, session, audio)
       },
     })),
   ]
@@ -303,6 +293,7 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
   }
 
   desktop.addEventListener('click', event => {
+    if ((event.target as HTMLElement).closest('button')) audio.click()
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-open]')
     if (button?.dataset.open) open(button.dataset.open)
     else if (!startMenu.contains(event.target as Node) && !startButton.contains(event.target as Node)) setMenu(false)
@@ -312,6 +303,7 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
     const key = input.dataset.preference as keyof Preferences | undefined
     if (key) {
       preferences[key] = input.checked
+      if (key === 'muted' && !preferences.muted && session.startedAt !== null) audio.unlock()
       savePreferences(preferences)
       renderPreferences()
     }
@@ -336,12 +328,8 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
   dialog.querySelector('.enter-button')!.addEventListener('click', () => {
     session.start()
     dialog.close()
-    try {
-      audio = new AudioContext()
-      void audio.resume().catch(() => {})
-    } catch {
-      // Sound is optional.
-    }
+    audio.unlock()
+    audio.startup()
     open('feed')
     timer = window.setInterval(tick, 100)
     tick()
@@ -356,6 +344,5 @@ actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (
     controller.abort()
     manager.dispose()
     recordVisiblePosts = undefined
-    if (audio && audio.state !== 'closed') void audio.close().catch(() => {})
   }
 }

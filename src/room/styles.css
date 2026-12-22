@@ -166,3 +166,20 @@
 }
 .simple-room-map .map-eye { background: #692c2a; border-color: #d3a38b; color: #f5d5b9; border-radius: 50%; width: 19px; height: 19px; font-size: 13px; transform: translate(-50%, -50%); z-index: 2; }
 .reduced-effects .director-wash { opacity: 0 !important; }
+
+/* Short fades retain immediate skip and finish controls. */
+.cinema-mute { position: absolute; z-index: 10; left: 18px; bottom: 18px; border: 1px solid #94816d; background: #1e1d19db; color: #f1e3d4; padding: 10px 14px; }
+.cinema-mute:hover { background: #51463e; }
+.fracture-eye { animation: eye-arrive .32s ease-out both; }
+.reveal-dialogue .second-line { transition: opacity .3s ease-out; }
+.cinema-frame:not([hidden]) { animation: cinema-arrive .38s ease-out both; }
+.ending-message { animation: cinema-arrive .65s ease-out both; }
+.room-vignette { transition: opacity .35s ease-out; }
+@keyframes eye-arrive { from { opacity: .12; } to { opacity: 1; } }
+@keyframes cinema-arrive { from { opacity: .25; } to { opacity: 1; } }
+.reduced-effects .fracture-eye, .reduced-effects .cinema-frame, .reduced-effects .ending-message { animation: none; }
+.reduced-effects .second-line, .reduced-effects .room-vignette { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .fracture-eye, .cinema-frame, .ending-message { animation: none !important; }
+  .second-line, .room-vignette { transition: none !important; }
+}
