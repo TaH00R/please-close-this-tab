@@ -1,0 +1,322 @@
+import { artMarkup, assets, posts } from '../assets'
+import { DESKTOP_DURATION, savePreferences, type Corruption, type Preferences, type RevealReason, type Session } from '../state'
+import { createMediaPlayer } from './media'
+import { WindowManager, type AppDefinition } from './windows'
+
+const shortcuts = [
+  { id: 'memes', title: 'Memes', icon: '📁' },
+  { id: 'clips', title: 'Funny clips', icon: '🎬' },
+  { id: 'feed', title: 'Instagram', icon: '📷' },
+  { id: 'assignment', title: 'Assignment.doc', icon: '📄' },
+  { id: 'tomorrow', title: 'tomorrow.txt', icon: '📝' },
+  { id: 'room', title: 'room.jpg', icon: '🖼️' },
+  { id: 'screen-time', title: 'Screen time', icon: '⏱️' },
+  { id: 'reveal', title: 'DO_NOT_OPEN.exe', icon: '⚠️' },
+] as const
+
+function formatTime(ms: number): string {
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function fileButton(id: string, name: string, icon: string) {
+  return `<button type="button" class="file-tile" data-open="${id}"><span aria-hidden="true">${icon}</span><span>${name}</span></button>`
+}
+
+export function mountDesktop(
+  root: HTMLElement,
+  session: Session,
+  preferences: Preferences,
+  onReveal: (reason: RevealReason) => void,
+): () => void {
+  const controller = new AbortController()
+  const { signal } = controller
+  let timer = 0
+  let audio: AudioContext | undefined
+
+  root.innerHTML = `
+    <main class="desktop ${assets.wallpaper.className}" aria-label="Fictional computer desktop">
+      <div class="landscape" aria-hidden="true"><div class="cloud cloud-one"></div><div class="cloud cloud-two"></div><div class="hill hill-back"></div><div class="hill hill-front"></div></div>
+      <div class="window-area">
+        <div class="desktop-icons">
+          ${shortcuts.map(item => `<button type="button" class="desktop-icon" data-open="${item.id}"><span class="icon-art" aria-hidden="true">${item.icon}</span><span>${item.id === 'reveal' ? 'DO_NOT_OPEN<wbr>.exe' : item.title}</span></button>`).join('')}
+        </div>
+        <div class="desktop-caption" aria-hidden="true">HOME COMPUTER <span>•</span> PERSONAL SESSION</div>
+      </div>
+      <div class="notification" role="status" hidden>
+        <button type="button" aria-label="Dismiss notification">×</button>
+        <strong>System notification</strong>
+        <p>You're still here. Good.</p>
+      </div>
+      <div class="cursor-eye" aria-hidden="true" hidden><span></span></div>
+      <div class="start-menu" hidden>
+        <div class="start-user"><span>👤</span> Local user</div>
+        <div class="start-programs">${shortcuts.map(item => `<button type="button" data-open="${item.id}"><span aria-hidden="true">${item.icon}</span> ${item.title}</button>`).join('')}</div>
+        <div class="start-settings">
+          <label><input type="checkbox" data-preference="muted"> Mute sounds</label>
+          <label><input type="checkbox" data-preference="reducedEffects"> Reduced effects</label>
+        </div>
+      </div>
+      <footer class="taskbar">
+        <button type="button" class="start-button" aria-expanded="false"><span aria-hidden="true" class="start-symbol">▦</span> start</button>
+        <div class="task-buttons" aria-label="Open windows"></div>
+        <div class="tray">
+          <span class="elapsed" title="Actual elapsed play time">Session <output data-elapsed>0:00</output></span>
+          <span class="fictional-clock" title="Fictional computer clock"><span data-clock>9:47 PM</span><small data-clock-date>Monday</small></span>
+        </div>
+      </footer>
+      <dialog class="entry-dialog" aria-labelledby="entry-title">
+        <div class="dialog-title">Welcome to your computer</div>
+        <div class="dialog-content">
+          <div class="entry-icon" aria-hidden="true">🖥️</div>
+          <div>
+            <h1 id="entry-title">Please close this tab.</h1>
+            <p>It doesn't want you dead. It wants you online.</p>
+            <p class="entry-warning">A short fictional horror game. Contains unsettling imagery and screen effects.</p>
+            <label><input type="checkbox" data-preference="reducedEffects"> Reduce screen effects</label>
+            <label><input type="checkbox" data-preference="muted"> Mute sounds</label>
+          </div>
+        </div>
+        <div class="dialog-actions"><button type="button" class="classic-button enter-button">Enter desktop</button></div>
+      </dialog>
+    </main>`
+
+  const desktop = root.querySelector<HTMLElement>('.desktop')!
+  const area = root.querySelector<HTMLElement>('.window-area')!
+  const taskbar = root.querySelector<HTMLElement>('.task-buttons')!
+  const startMenu = root.querySelector<HTMLElement>('.start-menu')!
+  const startButton = root.querySelector<HTMLButtonElement>('.start-button')!
+  const notification = root.querySelector<HTMLElement>('.notification')!
+  const eye = root.querySelector<HTMLElement>('.cursor-eye')!
+  const dialog = root.querySelector<HTMLDialogElement>('dialog')!
+  const manager = new WindowManager(area, taskbar, session, signal)
+
+  function renderPreferences() {
+    desktop.classList.toggle('reduced-effects', preferences.reducedEffects)
+    for (const input of root.querySelectorAll<HTMLInputElement>('[data-preference]')) {
+      input.checked = preferences[input.dataset.preference as keyof Preferences]
+    }
+  }
+
+  function renderStatus() {
+    for (const elapsed of root.querySelectorAll<HTMLOutputElement>('[data-elapsed]')) elapsed.value = formatTime(session.elapsedMs)
+    const jumped = session.corruption.has('clock')
+    root.querySelector('[data-clock]')!.textContent = jumped ? '3:12 AM' : '9:47 PM'
+    root.querySelector('[data-clock-date]')!.textContent = jumped ? 'Tuesday' : 'Monday'
+    const values = {
+      likes: session.likedPostIds.size,
+      files: session.events.filter(event => event.type === 'file').length,
+      media: session.events.filter(event => event.type === 'media' && event.action === 'play').length,
+      scroll: session.events.reduce((sum, event) => sum + (event.type === 'scroll' ? event.pixels : 0), 0),
+    }
+    for (const element of root.querySelectorAll<HTMLElement>('[data-stat]')) {
+      element.textContent = String(values[element.dataset.stat as keyof typeof values])
+    }
+  }
+
+  function playNotification() {
+    if (preferences.muted || !audio || audio.state !== 'running') return
+    const oscillator = audio.createOscillator()
+    const gain = audio.createGain()
+    oscillator.frequency.value = 440
+    gain.gain.setValueAtTime(0.06, audio.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.22)
+    oscillator.connect(gain).connect(audio.destination)
+    oscillator.start()
+    oscillator.stop(audio.currentTime + 0.24)
+  }
+
+  function applyCue(cue: Corruption) {
+    desktop.classList.add(`corruption-${cue}`)
+    if (cue === 'notification') {
+      notification.hidden = false
+      playNotification()
+    } else if (cue === 'cursor') {
+      eye.hidden = false
+    }
+  }
+
+  function tick() {
+    for (const cue of session.advance()) applyCue(cue)
+    renderStatus()
+    if (session.elapsedMs >= DESKTOP_DURATION) onReveal('timed')
+  }
+
+  function setMenu(isOpen: boolean) {
+    startMenu.hidden = !isOpen
+    startButton.setAttribute('aria-expanded', String(isOpen))
+  }
+
+  const definitions: AppDefinition[] = [
+    {
+      id: 'memes', title: 'Memes', icon: '📁', width: 460, height: 300,
+      build(body) {
+        body.innerHTML = `<div class="explorer-toolbar"><span>📁</span> C:\\Users\\You\\Memes</div><div class="file-grid">${assets.memes.map(item => fileButton(item.id, item.file, '🖼️')).join('')}</div><div class="statusbar">3 objects</div>`
+      },
+    },
+    {
+      id: 'clips', title: 'Funny clips', icon: '🎬', width: 460, height: 280,
+      build(body) {
+        body.innerHTML = `<div class="explorer-toolbar"><span>📁</span> C:\\Users\\You\\Videos</div><div class="file-grid">${assets.clips.map(clip => fileButton(clip.id, clip.file, '🎞️')).join('')}</div><div class="statusbar">2 objects · Local files</div>`
+      },
+    },
+    {
+      id: 'feed', title: 'Instagram — Fictional feed', icon: '📷', width: 390, height: 545,
+      build(body) {
+        body.classList.add('feed-body')
+        body.innerHTML = `
+          <div class="feed-header"><div class="feed-logo">◎</div><div><strong>Instagram</strong><small>Fictional feed · Offline</small></div><span class="feed-profile">YOU</span></div>
+          <div class="feed-scroll" tabindex="0" aria-label="Fictional posts">
+            <div class="feed-section-title">Your feed <span>Suggested for you</span></div>
+            ${posts.map(post => `
+              <article class="post">
+                <header><span class="avatar" style="background:${post.color}">${post.initials}</span><strong>${post.author}</strong><span class="post-age">now</span></header>
+                ${artMarkup(post.image)}
+                <div class="post-info">
+                  <button type="button" class="like-button" data-like="${post.id}" aria-label="Like post by ${post.author}" aria-pressed="false"><span aria-hidden="true">♡</span> <span data-like-count>${post.likes}</span></button>
+                  <p><strong>${post.author}</strong> ${post.image.caption}</p>
+                </div>
+              </article>`).join('')}
+            <div class="feed-end">You're all caught up.</div>
+          </div>`
+        for (const button of body.querySelectorAll<HTMLButtonElement>('[data-like]')) {
+          const post = posts.find(item => item.id === button.dataset.like)!
+          const update = () => {
+            const liked = session.likedPostIds.has(post.id)
+            button.setAttribute('aria-pressed', String(liked))
+            button.setAttribute('aria-label', `${liked ? 'Unlike' : 'Like'} post by ${post.author}`)
+            button.firstElementChild!.textContent = liked ? '♥' : '♡'
+            button.querySelector('[data-like-count]')!.textContent = String(post.likes + Number(liked))
+          }
+          update()
+          button.addEventListener('click', () => {
+            session.toggleLike(post.id)
+            update()
+            renderStatus()
+          })
+        }
+        const feed = body.querySelector<HTMLElement>('.feed-scroll')!
+        let lastScroll = 0
+        feed.addEventListener('scroll', () => {
+          const pixels = Math.round(Math.abs(feed.scrollTop - lastScroll))
+          lastScroll = feed.scrollTop
+          if (pixels) session.record({ type: 'scroll', pixels })
+        }, { passive: true })
+      },
+    },
+    {
+      id: 'assignment', title: 'Assignment.doc — WordPad', icon: '📄', width: 510, height: 390,
+      build(body) {
+        session.record({ type: 'file', id: 'assignment' })
+        body.innerHTML = `
+          <div class="document-toolbar">File &nbsp; Edit &nbsp; View &nbsp; Format</div>
+          <article class="paper"><div class="paper-meta">ENGLISH 104 · DUE TOMORROW, 8:00 AM</div><h2>Reflection essay</h2><p>Write 500 words on how you spend your free time and what you would like to change.</p><hr><p><strong>My reflection</strong></p><p>I keep telling myself I'll start after just one more video.</p><p class="incomplete">[unfinished]</p></article>
+          <div class="statusbar">Draft · 1 page</div>`
+      },
+    },
+    {
+      id: 'tomorrow', title: 'tomorrow.txt — Notepad', icon: '📝', width: 390, height: 340,
+      build(body) {
+        session.record({ type: 'file', id: 'tomorrow' })
+        body.innerHTML = `<div class="document-toolbar">File &nbsp; Edit &nbsp; Help</div><pre class="notepad">tomorrow
+
+- finish the assignment
+- pick up the clothes
+- take out the trash
+- sleep before midnight
+
+put the phone down for a bit.
+
+actually do it this time.</pre><div class="statusbar">8 lines · Saved locally (fictional)</div>`
+      },
+    },
+    {
+      id: 'room', title: 'room.jpg — Picture Viewer', icon: '🖼️', width: 500, height: 360,
+      build(body) {
+        session.record({ type: 'file', id: 'room' })
+        body.innerHTML = `<div class="picture-viewer">${artMarkup(assets.room)}<div class="statusbar">room.jpg · Last modified yesterday</div></div>`
+      },
+    },
+    {
+      id: 'screen-time', title: 'Screen time', icon: '⏱️', width: 340, height: 335,
+      build(body) {
+        body.innerHTML = `<div class="screen-time"><h2>This session</h2><p>Actual elapsed play time</p><output class="big-time" data-elapsed>0:00</output><dl><div><dt>Liked posts</dt><dd data-stat="likes">0</dd></div><div><dt>Files opened</dt><dd data-stat="files">0</dd></div><div><dt>Clips played</dt><dd data-stat="media">0</dd></div><div><dt>Feed scrolled (px)</dt><dd data-stat="scroll">0</dd></div></dl><p class="privacy-note">Only activity inside this fictional desktop is recorded.</p></div>`
+        renderStatus()
+      },
+    },
+    ...assets.memes.map((item): AppDefinition => ({
+      id: item.id, title: `${item.file} — Picture Viewer`, icon: '🖼️', width: 440, height: 340,
+      build(body) {
+        session.record({ type: 'file', id: item.id })
+        body.innerHTML = `<div class="picture-viewer">${artMarkup(item)}<p class="image-caption">${item.caption}</p><div class="statusbar">${item.file}</div></div>`
+      },
+    })),
+    ...assets.clips.map((clip): AppDefinition => ({
+      id: clip.id, title: `${clip.file} — Media Player`, icon: '🎞️', width: 500, height: 365,
+      build(body) {
+        session.record({ type: 'file', id: clip.id })
+        return createMediaPlayer(body, clip, session)
+      },
+    })),
+  ]
+
+  function open(id: string) {
+    if (session.startedAt === null) return
+    setMenu(false)
+    if (id === 'reveal') {
+      onReveal('early')
+      return
+    }
+    const app = definitions.find(item => item.id === id)
+    if (app) manager.open(app)
+    renderStatus()
+  }
+
+  desktop.addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-open]')
+    if (button?.dataset.open) open(button.dataset.open)
+    else if (!startMenu.contains(event.target as Node) && !startButton.contains(event.target as Node)) setMenu(false)
+  }, { signal })
+  desktop.addEventListener('change', event => {
+    const input = event.target as HTMLInputElement
+    const key = input.dataset.preference as keyof Preferences | undefined
+    if (key) {
+      preferences[key] = input.checked
+      savePreferences(preferences)
+      renderPreferences()
+    }
+  }, { signal })
+  startButton.addEventListener('click', () => setMenu(startMenu.hidden), { signal })
+  notification.querySelector('button')!.addEventListener('click', () => { notification.hidden = true }, { signal })
+  desktop.addEventListener('pointermove', event => {
+    if (!session.corruption.has('cursor') || preferences.reducedEffects || event.pointerType === 'touch') return
+    eye.style.left = `${event.clientX + 12}px`
+    eye.style.top = `${event.clientY + 12}px`
+  }, { signal })
+
+  dialog.addEventListener('cancel', event => event.preventDefault(), { signal })
+  dialog.querySelector('button')!.addEventListener('click', () => {
+    session.start()
+    dialog.close()
+    try {
+      audio = new AudioContext()
+      void audio.resume().catch(() => {})
+    } catch {
+      // Sound is optional.
+    }
+    open('feed')
+    timer = window.setInterval(tick, 100)
+    tick()
+  }, { signal })
+  document.addEventListener('visibilitychange', tick, { signal })
+  renderPreferences()
+  renderStatus()
+  dialog.showModal()
+
+  return () => {
+    clearInterval(timer)
+    controller.abort()
+    manager.dispose()
+    if (audio && audio.state !== 'closed') void audio.close().catch(() => {})
+  }
+}
